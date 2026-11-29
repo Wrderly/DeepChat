@@ -1,7 +1,8 @@
 # 桌面端实现方案（Electron）
 
 > 当前版本：0.4.1（桌面版；0.4.0 为桌面首发，0.3.0 为相册选择器）
-> 现状基线：0.2.0 / main `1c61e73`，`pnpm dev` 端口 8090，产物 `dist/`
+> 现状基线：0.4.1 已发布；设计起点为 0.2.0 / main `1c61e73`，`pnpm dev` 端口 8090，产物 `dist/`
+> 配套文档：接手说明 [handover.md](handover.md)、日常工作流 [development.md](development.md)
 > 参考：Electron 安全清单、`protocol.handle` / `net.request` 文档、electron-builder 与 electron-updater
 
 ## 0. 结论
