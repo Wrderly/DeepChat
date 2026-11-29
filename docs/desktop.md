@@ -512,7 +512,7 @@ async function flushAllWindows(timeoutMs: number) {
 - 安装版用 `electron-updater`，`autoDownload = false`、`autoInstallOnAppQuit = true`；启动 5 秒后检查一次。`autoCheckUpdates=false` 时只在设置/菜单里手动检查。
 - 发布源用 GitHub Releases（`electron-builder.yml` 的 `publish`）；私有仓库需要 token，不建议把 token 放进客户端——如果仓库不公开，改用自建 generic 更新源（静态 HTTPS 目录）。
 - 状态机：`idle → checking → available → downloading(percent) → downloaded(重启安装) → error`；当前实现用主进程对话框反馈，尚未把状态推给渲染层。
-- 安装版：发现新版本后询问是否下载；下载完成后再询问是否重启安装。
+- 安装版：发现新版本后询问是否下载；下载完成后再询问是否重启安装。NSIS 使用 `oneClick:false`，`quitAndInstall()` 默认不是静默安装，所以“立即重启”后会打开安装向导，用户还需在向导里确认用户范围/安装位置；这不是无人值守更新。
 - 便携版：不能自动替换自身，设置页隐藏“开机启动/自动检查更新”；保留“检查新版本”，通过 `https://api.github.com/repos/Wrderly/DeepChat/releases/latest` 比较 `tag_name` 与 `app.getVersion()`，有新版本时弹框并打开下载页，`data/` 保留即可。
 - 开发态：不检查更新，手动检查返回 “自动更新仅支持安装版”。
 - Windows 更新签名：electron-updater 7 默认 fail-closed，`app-update.yml` 没有 `publisherName` 时会拒绝安装。首发不签名时在 `electron-builder.yml` 设 `win.verifyUpdateCodeSignature:false`，只依赖 `latest.yml` 的 SHA-512；这是有意的取舍，有证书后删掉该开关并配置 publisherName。macOS 若后续发布，仍需签名 + 公证。
@@ -1331,7 +1331,7 @@ jobs:
             --title "DeepChat ${GITHUB_REF_NAME}" --generate-notes
 ```
 
-- 首次发布前先 `workflow_dispatch` 跑一次，确认 `-setup.exe`、`-portable.exe`、`latest.yml` 与 `.blockmap` 都齐；再打 `v0.4.0` 标签。
+- 首次发布前先 `workflow_dispatch` 跑一次，确认 `-setup.exe`、`-portable.exe`、`latest.yml` 与 `.blockmap` 都齐；再打 `v0.4.1` 标签。
 - tag 触发时 `desktop:dist` 产出安装包，随后 `gh release create` 上传；如果 Release 已存在，命令会失败，需删掉同名 Release 或改成 `gh release upload --clobber`。
 - macOS/Linux 暂不构建；等 Windows 首发稳定后，把 8.4 的 mac/linux target 拆成独立 matrix job，macOS 仍需 Developer ID + 公证。
 - `electron-builder` 的自动更新元数据 `latest.yml` 必须随 Release 一起上传，否则 `electron-updater` 找不到更新。
@@ -1357,8 +1357,8 @@ Windows 首发产出两个资产：
 
 | 资产 | 形态 | 数据位置 | 自动更新 | 适用 |
 | --- | --- | --- | --- | --- |
-| `DeepChat-0.4.0-win-x64.exe` | NSIS 安装包 | `%APPDATA%\DeepChat` | 支持 | 默认给群友 |
-| `DeepChat-0.4.0-win-x64-portable.exe` | 单文件便携版 | `<exe目录>\data` | 不支持，手动覆盖 exe | U 盘、免安装、整包迁移 |
+| `DeepChat-0.4.1-win-x64-setup.exe` | NSIS 安装包 | `%APPDATA%\DeepChat` | 支持 | 默认给群友 |
+| `DeepChat-0.4.1-win-x64-portable.exe` | 单文件便携版 | `<exe目录>\data` | 不支持，手动覆盖 exe | U 盘、免安装、整包迁移 |
 
 **NSIS 安装后**（per-user，默认路径；用户可在安装时改目录）：
 
@@ -1545,10 +1545,10 @@ portable 版是例外：`PORTABLE_EXECUTABLE_DIR` 存在时，`userData` 是 `<e
 - **P2 完成**：保存对话框 + 分块写盘、`shareFile` 四态、`SettingsDialog` 导出接入、`flushChatPersistence` 与关窗 3 秒等待已实现，并已由用户验证“导出/导入、取消、关窗后最后一段回复仍在”；外链改系统浏览器、麦克风权限按 origin + audio 放行已实现。
 - **托盘/桌面设置/菜单命令已完成**：`desktop/main/{appState,commands,tray,integration}.ts` 与 `settings.ts` 的 `closeToTray`/开机启动/自动检查更新/全局快捷键持久化；`SettingsDialog` 新增桌面端分组；菜单与托盘命令经 `desktop:command` 交给 `App.tsx`。已实测：设置页显示、关闭到托盘与托盘恢复、全局快捷键 `Ctrl+Shift+Space`、设置重启后恢复、关闭托盘后正常退出；菜单项“设置”可打开设置。系统通知已接入回复完成/失败路径并可在设置中关闭，主进程用 `Notification.isSupported()` 把关；当前测试环境不支持通知，真实 toast 需在普通 Windows 桌面验证。启动最小化、日志目录与主进程 i18n 尚未实现。
 - **便携版设置收敛**：`DesktopInfo` 增加 `capabilities`/`updateMode`；便携版隐藏“开机启动”“自动检查更新”，保留“检查新版本”（查询 GitHub 最新 Release，有新版本时打开下载页）；开发态仍提示自动更新仅安装版。已用 `PORTABLE_EXECUTABLE_DIR` 模拟验证设置页与提示框。
-- **P3 安装包验证通过**：`electron-builder.yml`（NSIS + portable、`verifyUpdateCodeSignature:false`、`electronDist`、`signAndEditExecutable:false`）、`build/icon.png`、`build/tray*.png`、`build/entitlements.mac.plist`、`desktop/main/updates.ts`（electron-updater，仅打包版且非 portable 启用）与 `scripts/package-desktop.mjs` 已提交；`.github/workflows/desktop.yml` 只跑 Windows，tag 时用 `gh release` 上传安装包与 `latest.yml`。CI run 8（`c2d16c8`）已成功产出 `DeepChat-0.4.0-win-x64-setup.exe`、`-portable.exe`、`.blockmap`、`latest.yml`，artifact 约 234 MB；本机也用工作区内 `TEMP` 完整生成同名产物。用户已验证安装包可正常安装/启动；自动更新仍需在下一个版本发布后验证。
+- **P3 安装包验证通过**：`electron-builder.yml`（NSIS + portable、`verifyUpdateCodeSignature:false`、`electronDist`、`signAndEditExecutable:false`）、`build/icon.png`、`build/tray*.png`、`build/entitlements.mac.plist`、`desktop/main/updates.ts`（electron-updater，仅打包版且非 portable 启用）与 `scripts/package-desktop.mjs` 已提交；`.github/workflows/desktop.yml` 只跑 Windows，tag 时用 `gh release` 上传安装包与 `latest.yml`。CI run 8（`c2d16c8`）已成功产出 `DeepChat-0.4.0-win-x64-setup.exe`、`-portable.exe`、`.blockmap`、`latest.yml`，artifact 约 234 MB；本机也用工作区内 `TEMP` 完整生成同名产物。用户已验证安装包可正常安装/启动；0.4.0→0.4.1 的自动更新已在真实安装版上验证：发现 0.4.1、下载 setup.exe、`update-downloaded` 弹框、安装向导完成后应用版本变为 0.4.1。
 - **配套 CI 回归已修复**：`pages.yml` 与 `android.yml` 原先固定 pnpm 12.6.0，和桌面链路的 pnpm 10 + hoisted 布局不一致，`Install dependencies` 失败。统一为 pnpm 10.15.0 + `--node-linker=hoisted` 后，Pages run `46293131107` 与 Android run `46293130905` 均成功。
-- **v0.4.0 已发布**：[Release](https://github.com/Wrderly/DeepChat/releases/tag/v0.4.0) 已上传 `DeepChat-0.4.0-win-x64-setup.exe`、`-portable.exe`、`.blockmap`、`latest.yml` 与 `deepchat-v0.4.0.apk`；tag 触发的 Windows run `46293882796`、Android run `46293882781` 均成功。自动更新需要在后续版本发布后实际验证。
-- **v0.4.1 进行中**：新增系统通知（回复完成/失败、点击定位会话、设置可关闭），并修正便携版设置能力与检查新版本。启动最小化、日志目录、主进程菜单/托盘 i18n 不阻塞本次发布，放入 P4；自动更新 0.4.0→0.4.1 的端到端验证在发布后完成。
+- **v0.4.0 已发布**：[Release](https://github.com/Wrderly/DeepChat/releases/tag/v0.4.0) 已上传 `DeepChat-0.4.0-win-x64-setup.exe`、`-portable.exe`、`.blockmap`、`latest.yml` 与 `deepchat-v0.4.0.apk`；tag 触发的 Windows run `46293882796`、Android run `46293882781` 均成功；后续 0.4.1 已用于自动更新实测。
+- **v0.4.1 已发布**：[Release](https://github.com/Wrderly/DeepChat/releases/tag/v0.4.1) 新增系统通知（回复完成/失败、点击定位会话、设置可关闭），修正便携版设置能力与检查新版本，并修复打包失败时 `package.json` 未恢复的问题。Windows run `46299498012` 成功；0.4.0→0.4.1 自动更新已实测下载、安装向导和重启后版本升级。当前测试环境 `Notification.isSupported()` 为 false，真实系统 toast 仍需在普通 Windows 桌面上确认。启动最小化、日志目录、主进程菜单/托盘 i18n 放入 P4。
 
 > 测试环境说明：从 DSH 的 workspace-write 沙箱终端启动 Electron 时，子进程继承受限令牌，系统保存对话框会拒绝写 `C:\Users\PC\Downloads`（管理员 pwsh 不受此限制）。这是沙箱行为，不是应用缺陷；正常从 Explorer 启动或保存到工作区目录即可。
 
@@ -1646,4 +1646,4 @@ portable 版是例外：`PORTABLE_EXECUTABLE_DIR` 存在时，`userData` 是 `<e
 | 响应合批 | 16 ms 或 64 KB |
 | 退出 flush 超时 | 3 s |
 | 日志轮转 | 2 MB × 3 |
-| 应用目标版本 | 0.4.0 |
+| 应用目标版本 | 0.4.1 |

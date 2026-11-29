@@ -27,7 +27,7 @@ The output lives in `dist/`, ready for any static host or for the Android shell.
 
 ### Desktop
 
-Windows installers (NSIS + portable) are published on the [v0.4.0 release](https://github.com/Wrderly/DeepChat/releases/tag/v0.4.0). They are unsigned, so SmartScreen may warn on first launch.
+Windows installers (NSIS + portable) are published on the [v0.4.1 release](https://github.com/Wrderly/DeepChat/releases/tag/v0.4.1). They are unsigned, so SmartScreen may warn on first launch. The installed build checks GitHub Releases for updates; the portable build only offers a “check for new version” link and never replaces itself.
 
 The Electron shell lives in `desktop/`. It opens the window, remembers its size, serves the production bundle from `app://deepchat/`, and routes model/API traffic through the main-process network bridge so streaming, `AbortSignal` and uploads work without CORS. Export uses a native save dialog with chunked writes, closing the window waits for pending chat writes, and packaged builds check GitHub Releases for updates. See [docs/desktop.md](docs/desktop.md) for the full plan.
 
