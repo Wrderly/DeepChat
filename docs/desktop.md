@@ -1289,10 +1289,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-        with: { version: 12.6.0 }   # 与 pages.yml 保持一致
+        with: { version: 10.15.0 }  # pnpm 12 在 Windows 安装期会栈溢出
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: pnpm }
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --node-linker=hoisted
+      - name: Ensure Electron distribution
+        shell: bash
+        env:
+          ELECTRON_CACHE: ${{ github.workspace }}/.cache/electron
+        run: |
+          node node_modules/electron/install.js
+          test -f node_modules/electron/dist/electron.exe
       - run: pnpm type
       - run: pnpm type:desktop
       - run: pnpm lint
@@ -1318,7 +1325,11 @@ jobs:
 - tag 触发时 `desktop:dist` 产出安装包，随后 `gh release create` 上传；如果 Release 已存在，命令会失败，需删掉同名 Release 或改成 `gh release upload --clobber`。
 - macOS/Linux 暂不构建；等 Windows 首发稳定后，把 8.4 的 mac/linux target 拆成独立 matrix job，macOS 仍需 Developer ID + 公证。
 - `electron-builder` 的自动更新元数据 `latest.yml` 必须随 Release 一起上传，否则 `electron-updater` 找不到更新。
-- 版本号从 `package.json` 读；`desktop:dist` 不传 `--publish`，发布动作交给 workflow 的 `gh`，避免 token 与 draft release 语义互相干扰。
+- 版本号从 `package.json` 读；`desktop:dist` 固定追加 `--publish never`，发布动作交给 workflow 的 `gh`，避免构建阶段因缺少 `GH_TOKEN` 失败。
+- CI 用 pnpm 10 + hoisted 布局安装；`electron-builder.yml` 显式设置 `electronDist: node_modules/electron/dist`，不再让打包器重新下载 Electron。
+- `win.signAndEditExecutable: false` 绕过 `winCodeSign` 在 Windows 上创建 macOS 符号链接失败的问题；代价是 exe 保留 Electron 默认图标/版本元数据，后续可用 `rcedit` + `afterPack` 补回。
+- 桌面入口与渲染进程都已 bundle，打包期间 `scripts/package-desktop.mjs` 临时隐藏 `package.json.dependencies`，避开 electron-builder 的 pnpm 收集器在 hoisted 布局下找不到 `.pnpm/...` 的问题；结束（含失败）后恢复原文件。
+- 本机打 NSIS 时需把 `TEMP`/`TMP` 指到工作区内，否则 `makensis` 会报 `!tempfile: Unable to create temporary file!`；CI 的 `%TEMP%` 正常，无需设置。
 
 ### 8.7 构建预算
 
@@ -1522,7 +1533,7 @@ portable 版是例外：`PORTABLE_EXECUTABLE_DIR` 存在时，`userData` 是 `<e
 - **P0 完成**：`desktop:dev`/`desktop:start` 窗口可启动，窗口尺寸写入 `desktop.json`；受限终端下的 `%APPDATA%`、单实例锁、GPU 首崩已有开发态兜底（见 10 边界表）。
 - **P1 完成**：生产加载 `app://deepchat/`，CSP 用内联脚本 hash 而非 `unsafe-inline`；主进程 `net.request` 桥已覆盖流式 SSE、Abort、FormData 上传；用户已验证窗口、流式回复、图片附件与中断回复。
 - **P2 核心完成**：保存对话框 + 分块写盘、`shareFile` 四态、`SettingsDialog` 导出接入、`flushChatPersistence` 与关窗 3 秒等待已实现，并已由用户验证“导出/导入、取消、关窗后最后一段回复仍在”；外链改系统浏览器、麦克风权限按 origin + audio 放行已实现。托盘、桌面设置分组与菜单命令尚未实现。
-- **P3 进行中**：`electron-builder.yml`（NSIS + portable、macOS/Linux 目标、`verifyUpdateCodeSignature:false`）、`build/icon.png`、`build/tray*.png`、`build/entitlements.mac.plist`、`desktop/main/updates.ts`（electron-updater，仅打包版且非 portable 启用）与 `scripts/package-desktop.mjs` 已就位；`.github/workflows/desktop.yml` 只跑 Windows，tag 时用 `gh release` 上传安装包与 `latest.yml`。本机在修复 `node_modules` 后，用 `electronDist: node_modules/electron/dist` 和 `win.signAndEditExecutable:false` 两个临时覆盖跑通了 `--dir`，曾产出 `release/win-unpacked`（已清理）；这两个覆盖没有写进提交配置，真实安装包仍待 CI 或普通桌面终端验证。
+- **P3 打包链完成，待真实安装验证**：`electron-builder.yml`（NSIS + portable、`verifyUpdateCodeSignature:false`、`electronDist`、`signAndEditExecutable:false`）、`build/icon.png`、`build/tray*.png`、`build/entitlements.mac.plist`、`desktop/main/updates.ts`（electron-updater，仅打包版且非 portable 启用）与 `scripts/package-desktop.mjs` 已提交；`.github/workflows/desktop.yml` 只跑 Windows，tag 时用 `gh release` 上传安装包与 `latest.yml`。CI run 8（`c2d16c8`）已成功产出 `DeepChat-0.4.0-win-x64-setup.exe`、`-portable.exe`、`.blockmap`、`latest.yml`，artifact 约 234 MB；本机也用工作区内 `TEMP` 完整生成同名产物。安装、卸载、自动更新仍待真实桌面验证。
 
 > 测试环境说明：从 DSH 的 workspace-write 沙箱终端启动 Electron 时，子进程继承受限令牌，系统保存对话框会拒绝写 `C:\Users\PC\Downloads`（管理员 pwsh 不受此限制）。这是沙箱行为，不是应用缺陷；正常从 Explorer 启动或保存到工作区目录即可。
 
