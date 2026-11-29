@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 
@@ -32,4 +32,24 @@ if (!cli) {
   process.exit(1)
 }
 
-run(process.execPath, [cli, '--config', 'electron-builder.yml', ...process.argv.slice(2)], env)
+// 桌面端入口与渲染进程都已由 esbuild/rspack 打包，运行时不需要 node_modules。
+// electron-builder 的 pnpm 依赖收集器无法处理 hoisted 布局，这里在打包期间隐藏
+// dependencies，避免它去 .pnpm 路径查找并不存在的包；打包结束后恢复原文件。
+const packageJsonPath = path.resolve('package.json')
+const originalPackageJson = readFileSync(packageJsonPath, 'utf8')
+const packageJson = JSON.parse(originalPackageJson)
+const hadDependencies =
+  packageJson.dependencies != null && Object.keys(packageJson.dependencies).length > 0
+
+if (hadDependencies) {
+  packageJson.dependencies = {}
+  writeFileSync(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`)
+}
+
+try {
+  run(process.execPath, [cli, '--config', 'electron-builder.yml', ...process.argv.slice(2)], env)
+} finally {
+  if (hadDependencies) {
+    writeFileSync(packageJsonPath, originalPackageJson)
+  }
+}
