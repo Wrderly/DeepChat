@@ -47,7 +47,15 @@ jobs:
         run: pnpm lint
 
       - name: Build installers
-        run: pnpm desktop:dist
+        shell: bash
+        run: |
+          set -o pipefail
+          pnpm desktop:dist 2>&1 | tee build-installers.log || {
+            tail -n 40 build-installers.log | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          }
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
