@@ -8,7 +8,9 @@ const run = (command, args, env) => {
     throw result.error
   }
   if (result.status !== 0) {
-    process.exit(result.status ?? 1)
+    // 不能在这里直接 process.exit：会跳过下面的 finally，把 package.json
+    // 永久留在“隐藏 dependencies”的临时状态。
+    throw new Error(`${command} ${args.join(' ')} exited with ${result.status ?? 'unknown'}`)
   }
 }
 
