@@ -45,7 +45,14 @@ export type DesktopSettings = {
   closeToTray: boolean
   launchAtLogin: boolean
   autoCheckUpdates: boolean
+  notifications: boolean
   globalShortcut: string | null
+}
+
+export type DesktopNotificationPayload = {
+  sessionId: string
+  title: string
+  body: string
 }
 
 export type DesktopCommand =
@@ -95,5 +102,7 @@ export interface DesktopBridge {
   setDesktopSettings: (patch: Partial<DesktopSettings>) => Promise<DesktopInfo>
   openDataDir: () => Promise<{ ok: boolean; message?: string }>
   checkForUpdates: () => Promise<DesktopCheckResult>
+  notifyReply: (payload: DesktopNotificationPayload) => void
   onCommand: (listener: (command: DesktopCommand) => void) => () => void
+  onOpenSession: (listener: (sessionId: string) => void) => () => void
 }

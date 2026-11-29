@@ -2,10 +2,12 @@ import { app, globalShortcut, ipcMain, shell } from 'electron'
 import type {
   DesktopCapabilities,
   DesktopInfo,
+  DesktopNotificationPayload,
   DesktopSettings,
   DesktopUpdateMode,
 } from '../shared/ipc.js'
 import { beginQuit } from './appState.js'
+import { showReplyNotification } from './notifications.js'
 import { getDesktopSettings, setDesktopSettings } from './settings.js'
 import { createTray, destroyTray, hasTray } from './tray.js'
 import { checkForUpdates } from './updates.js'
@@ -183,6 +185,13 @@ export const setupDesktopIntegration = (): void => {
       return { ok: false, message: 'Untrusted sender' }
     }
     return checkForUpdates(true)
+  })
+
+  ipcMain.on('desktop:notify', (event, payload: DesktopNotificationPayload) => {
+    if (!isTrustedSender(event.sender) || !payload || typeof payload !== 'object') {
+      return
+    }
+    showReplyNotification(payload)
   })
 
   app.on('will-quit', () => {

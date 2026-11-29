@@ -112,6 +112,18 @@ export const App = () => {
     })
   }, [])
 
+  // 点击系统通知后定位到对应会话；主进程已负责显示并聚焦窗口。
+  useEffect(() => {
+    const bridge = window.deepchatDesktop
+    if (!bridge) {
+      return
+    }
+    return bridge.onOpenSession((sessionId) => {
+      closeMobileSider()
+      selectSession(sessionId)
+    })
+  }, [])
+
   return (
     <>
       <div ref={frameRef} className={styles.frame}>

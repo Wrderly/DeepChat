@@ -26,6 +26,7 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   closeToTray: false,
   launchAtLogin: false,
   autoCheckUpdates: true,
+  notifications: true,
   globalShortcut: 'CommandOrControl+Shift+Space',
 }
 
@@ -54,6 +55,7 @@ const sanitizeSettings = (value: unknown): Partial<DesktopSettings> => {
   const closeToTray = readBoolean(value.closeToTray)
   const launchAtLogin = readBoolean(value.launchAtLogin)
   const autoCheckUpdates = readBoolean(value.autoCheckUpdates)
+  const notifications = readBoolean(value.notifications)
   if (closeToTray !== undefined) {
     result.closeToTray = closeToTray
   }
@@ -62,6 +64,9 @@ const sanitizeSettings = (value: unknown): Partial<DesktopSettings> => {
   }
   if (autoCheckUpdates !== undefined) {
     result.autoCheckUpdates = autoCheckUpdates
+  }
+  if (notifications !== undefined) {
+    result.notifications = notifications
   }
   if (typeof value.globalShortcut === 'string') {
     const shortcut = value.globalShortcut.trim().slice(0, 80)

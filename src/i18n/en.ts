@@ -308,6 +308,11 @@ export const en = {
   desktopSettingsCloseToTrayLabel: 'Close to tray',
   desktopSettingsCloseToTrayDescription:
     'Hide the window in the system tray when closed. Use Quit in the tray menu to exit.',
+  desktopSettingsNotificationsLabel: 'System notifications',
+  desktopSettingsNotificationsDescription:
+    'Notify you when a reply completes or fails while the window is not focused.',
+  desktopNotificationReplyDone: 'Reply completed',
+  desktopNotificationReplyFailed: 'Reply failed',
   desktopSettingsLaunchAtLoginLabel: 'Launch at login',
   desktopSettingsLaunchAtLoginDescription:
     'Start DeepChat after signing in. Applies to installed builds only.',

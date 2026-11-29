@@ -1,6 +1,6 @@
 # 桌面端实现方案（Electron）
 
-> 目标版本：0.4.0（桌面预览；0.3.0 为相册选择器）
+> 当前版本：0.4.1（桌面版；0.4.0 为桌面首发，0.3.0 为相册选择器）
 > 现状基线：0.2.0 / main `1c61e73`，`pnpm dev` 端口 8090，产物 `dist/`
 > 参考：Electron 安全清单、`protocol.handle` / `net.request` 文档、electron-builder 与 electron-updater
 
@@ -504,7 +504,7 @@ async function flushAllWindows(timeoutMs: number) {
 ### 5.10 单实例、通知与深链
 
 - 单实例：`requestSingleInstanceLock()`；第二次启动聚焦窗口，若窗口在托盘则 `show()`。
-- 通知：仅在窗口未聚焦且回复完成/失败时发；点击通知聚焦并跳到对应会话。设置里可关。
+- 通知：窗口未聚焦且回复完成/失败时，由 `src/services/chat/store.ts` 的 `streamReply` 在收尾处调用 `notifyReply`；主进程 `desktop/main/notifications.ts` 再检查 `Notification.isSupported()`、`notifications` 设置与窗口焦点，标题用会话名、正文截断后发送。点击通知会显示窗口并通过 `desktop:open-session` 跳到对应会话。设置里可关。
 - 深链：`deepchat://chat/<sessionId>`。Windows 从 `second-instance` 的 `argv` 取，macOS 监听 `open-url`；只接受合法 ID，找不到会话就忽略。P3 再做，不阻塞首发。
 
 ### 5.11 自动更新
@@ -971,6 +971,7 @@ if (isDesktop) registerFlushHandler(flushChatPersistence)
 | 关闭窗口时最小化到托盘 | boolean | false | `closeToTray`；非 macOS 且托盘可用时生效 |
 | 开机启动 | boolean | false | `app.setLoginItemSettings`，仅安装版显示/写入；Linux 后续补 autostart |
 | 自动检查更新 | boolean | true | 启动 5 秒后检查；仅安装版显示，关掉后只允许手动检查 |
+| 系统通知 | boolean | true | 窗口未聚焦时，回复完成/失败后发送；点击跳到对应会话 |
 | 全局快捷键 | string \| null | `CommandOrControl+Shift+Space` | 清空即注销；注册失败时设置页显示“被占用” |
 | 打开数据目录 | action | — | `shell.openPath(app.getPath('userData'))` |
 | 当前版本 / 检查更新 | action | — | 安装版手动检查更新；便携版显示“检查新版本”，查询 GitHub 后打开下载页；开发态提示仅安装版支持 |
@@ -979,7 +980,7 @@ if (isDesktop) registerFlushHandler(flushChatPersistence)
 
 设置读写经 `getDesktopSettings()` / `setDesktopSettings(patch)`；主进程保存到 `desktop.json` 并与窗口状态合并写。渲染侧 `DesktopSection` 先乐观更新，IPC 返回后再以主进程结果覆盖，失败回滚并 toast。设置修改立即应用托盘、开机启动与全局快捷键；菜单无需重建。
 
-“启动时最小化”“系统通知”“打开日志目录”仍属于后续项，未进入本次实现。
+“启动时最小化”“打开日志目录”仍属于后续项；系统通知已实现，可在桌面设置里关闭。
 
 新增 i18n 键（zh/en 各一份，使用 `desktopSettings*` 前缀和 `settingDialogAsideDesktopOptionLabel`）；保持 `src/i18n/index.ts` 的 key 联合类型，漏翻会在 `tsc` 报错。
 
@@ -1542,11 +1543,12 @@ portable 版是例外：`PORTABLE_EXECUTABLE_DIR` 存在时，`userData` 是 `<e
 - **P0 完成**：`desktop:dev`/`desktop:start` 窗口可启动，窗口尺寸写入 `desktop.json`；受限终端下的 `%APPDATA%`、单实例锁、GPU 首崩已有开发态兜底（见 10 边界表）。
 - **P1 完成**：生产加载 `app://deepchat/`，CSP 用内联脚本 hash 而非 `unsafe-inline`；主进程 `net.request` 桥已覆盖流式 SSE、Abort、FormData 上传；用户已验证窗口、流式回复、图片附件与中断回复。
 - **P2 完成**：保存对话框 + 分块写盘、`shareFile` 四态、`SettingsDialog` 导出接入、`flushChatPersistence` 与关窗 3 秒等待已实现，并已由用户验证“导出/导入、取消、关窗后最后一段回复仍在”；外链改系统浏览器、麦克风权限按 origin + audio 放行已实现。
-- **托盘/桌面设置/菜单命令已完成**：`desktop/main/{appState,commands,tray,integration}.ts` 与 `settings.ts` 的 `closeToTray`/开机启动/自动检查更新/全局快捷键持久化；`SettingsDialog` 新增桌面端分组；菜单与托盘命令经 `desktop:command` 交给 `App.tsx`。已实测：设置页显示、关闭到托盘与托盘恢复、全局快捷键 `Ctrl+Shift+Space`、设置重启后恢复、关闭托盘后正常退出；菜单项“设置”可打开设置。通知、启动最小化、日志目录与主进程 i18n 尚未实现。
+- **托盘/桌面设置/菜单命令已完成**：`desktop/main/{appState,commands,tray,integration}.ts` 与 `settings.ts` 的 `closeToTray`/开机启动/自动检查更新/全局快捷键持久化；`SettingsDialog` 新增桌面端分组；菜单与托盘命令经 `desktop:command` 交给 `App.tsx`。已实测：设置页显示、关闭到托盘与托盘恢复、全局快捷键 `Ctrl+Shift+Space`、设置重启后恢复、关闭托盘后正常退出；菜单项“设置”可打开设置。系统通知已接入回复完成/失败路径并可在设置中关闭，主进程用 `Notification.isSupported()` 把关；当前测试环境不支持通知，真实 toast 需在普通 Windows 桌面验证。启动最小化、日志目录与主进程 i18n 尚未实现。
 - **便携版设置收敛**：`DesktopInfo` 增加 `capabilities`/`updateMode`；便携版隐藏“开机启动”“自动检查更新”，保留“检查新版本”（查询 GitHub 最新 Release，有新版本时打开下载页）；开发态仍提示自动更新仅安装版。已用 `PORTABLE_EXECUTABLE_DIR` 模拟验证设置页与提示框。
 - **P3 安装包验证通过**：`electron-builder.yml`（NSIS + portable、`verifyUpdateCodeSignature:false`、`electronDist`、`signAndEditExecutable:false`）、`build/icon.png`、`build/tray*.png`、`build/entitlements.mac.plist`、`desktop/main/updates.ts`（electron-updater，仅打包版且非 portable 启用）与 `scripts/package-desktop.mjs` 已提交；`.github/workflows/desktop.yml` 只跑 Windows，tag 时用 `gh release` 上传安装包与 `latest.yml`。CI run 8（`c2d16c8`）已成功产出 `DeepChat-0.4.0-win-x64-setup.exe`、`-portable.exe`、`.blockmap`、`latest.yml`，artifact 约 234 MB；本机也用工作区内 `TEMP` 完整生成同名产物。用户已验证安装包可正常安装/启动；自动更新仍需在下一个版本发布后验证。
 - **配套 CI 回归已修复**：`pages.yml` 与 `android.yml` 原先固定 pnpm 12.6.0，和桌面链路的 pnpm 10 + hoisted 布局不一致，`Install dependencies` 失败。统一为 pnpm 10.15.0 + `--node-linker=hoisted` 后，Pages run `46293131107` 与 Android run `46293130905` 均成功。
 - **v0.4.0 已发布**：[Release](https://github.com/Wrderly/DeepChat/releases/tag/v0.4.0) 已上传 `DeepChat-0.4.0-win-x64-setup.exe`、`-portable.exe`、`.blockmap`、`latest.yml` 与 `deepchat-v0.4.0.apk`；tag 触发的 Windows run `46293882796`、Android run `46293882781` 均成功。自动更新需要在后续版本发布后实际验证。
+- **v0.4.1 进行中**：新增系统通知（回复完成/失败、点击定位会话、设置可关闭），并修正便携版设置能力与检查新版本。启动最小化、日志目录、主进程菜单/托盘 i18n 不阻塞本次发布，放入 P4；自动更新 0.4.0→0.4.1 的端到端验证在发布后完成。
 
 > 测试环境说明：从 DSH 的 workspace-write 沙箱终端启动 Electron 时，子进程继承受限令牌，系统保存对话框会拒绝写 `C:\Users\PC\Downloads`（管理员 pwsh 不受此限制）。这是沙箱行为，不是应用缺陷；正常从 Explorer 启动或保存到工作区目录即可。
 

@@ -468,6 +468,18 @@ const DesktopSection = () => {
           />
         }
       />
+      <SettingCell
+        label={t('desktopSettingsNotificationsLabel')}
+        description={t('desktopSettingsNotificationsDescription')}
+        status={null}
+        action={
+          <Toggle
+            label={t('desktopSettingsNotificationsLabel')}
+            checked={info.settings.notifications}
+            onChange={(checked) => void apply({ notifications: checked })}
+          />
+        }
+      />
       {info.capabilities.launchAtLogin && (
         <SettingCell
           label={t('desktopSettingsLaunchAtLoginLabel')}

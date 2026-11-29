@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { translate } from '../../i18n/index.js'
 import { getAbortReason, throwIfAborted } from '../../utils/abort.js'
 import { createId } from '../../utils/id.js'
 import { resizeUploadImage } from '../../utils/resizeUploadImage.js'
@@ -24,8 +25,10 @@ import {
 } from '../providers/select.js'
 import type { ModelRef } from '../providers/types.js'
 import { useSettings } from '../settings.js'
+import { notifyReply } from '../platform/desktop.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
 import * as db from './db.js'
+import { describeReply } from './describe.js'
 import {
   clearAllDrafts,
   clearDraft,
@@ -38,6 +41,7 @@ import {
   applyEvent,
   canContinueReply,
   getContextRounds,
+  getReplyText,
   settleReply,
   toRequestMessages,
   type InlineFile,
@@ -1481,6 +1485,15 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
     streamFlushes.delete(sessionId)
     cancelAnimationFrame(frame)
     updateReply(sessionId, reply)
+    if (reply.status === 'done' || reply.status === 'error') {
+      const title = getSession(sessionId)?.title?.trim() || translate('untitledChat')
+      const body =
+        reply.status === 'error'
+          ? (describeReply(reply)?.text ?? translate('desktopNotificationReplyFailed'))
+          : getReplyText(reply).replace(/\s+/g, ' ').trim().slice(0, 180) ||
+            translate('desktopNotificationReplyDone')
+      notifyReply({ sessionId, title, body })
+    }
     set((state) => ({
       streaming: Object.fromEntries(
         Object.entries(state.streaming).filter(([id]) => id !== sessionId)

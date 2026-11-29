@@ -3,6 +3,7 @@ import type {
   DesktopBridge,
   DesktopCommand,
   DesktopInfo,
+  DesktopNotificationPayload,
   DesktopSettings,
   NetBeginRequest,
   NetEvent,
@@ -50,6 +51,18 @@ const bridge: DesktopBridge = {
     ipcRenderer.invoke('desktop:open-data-dir') as Promise<{ ok: boolean; message?: string }>,
   checkForUpdates: () =>
     ipcRenderer.invoke('desktop:check-updates') as Promise<{ ok: boolean; message?: string }>,
+  notifyReply: (payload: DesktopNotificationPayload) => {
+    ipcRenderer.send('desktop:notify', payload)
+  },
+  onOpenSession: (listener: (sessionId: string) => void) => {
+    const handler = (_event: IpcRendererEvent, sessionId: string) => {
+      listener(sessionId)
+    }
+    ipcRenderer.on('desktop:open-session', handler)
+    return () => {
+      ipcRenderer.removeListener('desktop:open-session', handler)
+    }
+  },
   onCommand: (listener: (command: DesktopCommand) => void) => {
     const handler = (_event: IpcRendererEvent, command: DesktopCommand) => {
       listener(command)

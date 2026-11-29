@@ -48,7 +48,14 @@ export type DesktopSettings = {
   closeToTray: boolean
   launchAtLogin: boolean
   autoCheckUpdates: boolean
+  notifications: boolean
   globalShortcut: string | null
+}
+
+export type DesktopNotificationPayload = {
+  sessionId: string
+  title: string
+  body: string
 }
 
 export type DesktopCommand =
@@ -98,7 +105,9 @@ interface DesktopBridge {
   setDesktopSettings: (patch: Partial<DesktopSettings>) => Promise<DesktopInfo>
   openDataDir: () => Promise<{ ok: boolean; message?: string }>
   checkForUpdates: () => Promise<DesktopCheckResult>
+  notifyReply: (payload: DesktopNotificationPayload) => void
   onCommand: (listener: (command: DesktopCommand) => void) => () => void
+  onOpenSession: (listener: (sessionId: string) => void) => () => void
 }
 
 declare global {
@@ -110,6 +119,16 @@ declare global {
 
 export const isDesktop = (): boolean =>
   typeof window !== 'undefined' && Boolean(window.deepchatDesktop)
+
+/** 只把“完成/失败”事件交给主进程；是否真正弹出由设置和窗口焦点决定。 */
+export const notifyReply = (payload: DesktopNotificationPayload): void => {
+  window.deepchatDesktop?.notifyReply(payload)
+}
+
+export const onOpenSession = (listener: (sessionId: string) => void): (() => void) => {
+  const bridge = window.deepchatDesktop
+  return bridge ? bridge.onOpenSession(listener) : () => undefined
+}
 
 let flushHandler: (() => Promise<void>) | null = null
 
