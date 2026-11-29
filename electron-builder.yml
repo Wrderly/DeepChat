@@ -1,6 +1,7 @@
 appId: com.wrderly.deepchat
 productName: DeepChat
 copyright: Copyright © 2026 DeepChat
+electronDist: node_modules/electron/dist
 directories:
   buildResources: build
   output: release
@@ -29,6 +30,8 @@ win:
     - target: portable
       arch: [x64]
   icon: build/icon.png
+  # 未购买代码签名证书；同时绕过 winCodeSign 解压（其 macOS dylib 符号链接需要管理员权限）。
+  signAndEditExecutable: false
   verifyUpdateCodeSignature: false
 nsis:
   oneClick: false

@@ -37,6 +37,14 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --node-linker=hoisted
 
+      - name: Ensure Electron distribution
+        shell: bash
+        env:
+          ELECTRON_CACHE: ${{ github.workspace }}/.cache/electron
+        run: |
+          node node_modules/electron/install.js
+          test -f node_modules/electron/dist/electron.exe
+
       - name: Check web types
         run: pnpm type
 
@@ -48,6 +56,9 @@ jobs:
 
       - name: Build installers
         shell: bash
+        env:
+          DEBUG: electron-builder
+          ELECTRON_BUILDER_CACHE: ${{ github.workspace }}/.cache/electron-builder
         run: |
           set -o pipefail
           pnpm desktop:dist 2>&1 | tee build-installers.log || {
