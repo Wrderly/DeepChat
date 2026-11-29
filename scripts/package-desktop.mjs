@@ -47,7 +47,11 @@ if (hadDependencies) {
 }
 
 try {
-  run(process.execPath, [cli, '--config', 'electron-builder.yml', ...process.argv.slice(2)], env)
+  run(
+    process.execPath,
+    [cli, '--config', 'electron-builder.yml', '--publish', 'never', ...process.argv.slice(2)],
+    env,
+  )
 } finally {
   if (hadDependencies) {
     writeFileSync(packageJsonPath, originalPackageJson)
