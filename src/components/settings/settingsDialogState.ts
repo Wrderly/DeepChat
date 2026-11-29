@@ -1,8 +1,8 @@
 import { create } from 'zustand'
 import { defaultModelRef, resolveModel } from '../../services/providers/select.js'
 
-/** 设置弹窗的分组：通用设置 / 模型服务 / 模型参数 / 数据管理 */
-export type SettingsSection = 'general' | 'providers' | 'model' | 'data'
+/** 设置弹窗的分组：通用设置 / 模型服务 / 模型参数 / 数据管理 / 桌面端 */
+export type SettingsSection = 'general' | 'providers' | 'model' | 'data' | 'desktop'
 
 /** 设置弹窗：侧边栏底部、缺少模型或密钥时的操作与 401 提示都可以打开；section 为打开时选中的分组 */
 export const useSettingsDialog = create(() => ({

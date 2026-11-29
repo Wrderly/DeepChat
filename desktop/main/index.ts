@@ -74,10 +74,12 @@ if (portableDir) {
 const devDataDir = process.env.DEEPCHAT_USER_DATA_DIR
 if (!portableDir && devDataDir) {
   try {
-    mkdirSync(devDataDir, { recursive: true })
-    app.setPath('userData', devDataDir)
-    app.setPath('sessionData', devDataDir)
-    debugLog(`dev user data: ${devDataDir}`)
+    // app.setPath 对相对路径的行为不明确；开发 profile 固定落到仓库内的绝对路径。
+    const absoluteDataDir = path.resolve(devDataDir)
+    mkdirSync(absoluteDataDir, { recursive: true })
+    app.setPath('userData', absoluteDataDir)
+    app.setPath('sessionData', absoluteDataDir)
+    debugLog(`dev user data: ${absoluteDataDir}`)
   } catch (error) {
     debugLog(
       `dev user data failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -132,9 +134,13 @@ if (!gotLock) {
 
       setupMenu()
       loadedWindowApi.createMainWindow()
-      const { setupAutoUpdater } = await import('./updates.js')
+      const [{ setupAutoUpdater }, { setupDesktopIntegration }] = await Promise.all([
+        import('./updates.js'),
+        import('./integration.js'),
+      ])
       setupAutoUpdater()
-      debugLog('main window created')
+      setupDesktopIntegration()
+      debugLog('main window and desktop integration created')
     })
     .catch((error: unknown) => {
       debugLog(

@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   IconBrowseOutline16,
   IconDarkOutline16,
@@ -20,6 +20,7 @@ import {
 } from '../../services/chat/backup.js'
 import { useChatStore } from '../../services/chat/store.js'
 import { regionCodes, getRegionName, provinces } from '../../services/location.js'
+import { isDesktop, type DesktopInfo, type DesktopSettings } from '../../services/platform/desktop.js'
 import { shareFile } from '../../services/platform/shareFile.js'
 import {
   isChineseBrowser,
@@ -77,6 +78,15 @@ const sections: { value: SettingsSection; label: TranslationKey; icon: ReactNode
     icon: <IconSlidersOutline16 />,
   },
   { value: 'data', label: 'settingDialogAsideDataOptionLabel', icon: <IconDataOutline16 /> },
+  ...(isDesktop()
+    ? [
+        {
+          value: 'desktop' as const,
+          label: 'settingDialogAsideDesktopOptionLabel' as const,
+          icon: <IconSettingsOutline16 />,
+        },
+      ]
+    : []),
 ]
 
 const SettingsContent = ({
@@ -139,6 +149,8 @@ const SettingsContent = ({
             <ProviderSection />
           ) : section === 'model' ? (
             <ModelSetting />
+          ) : section === 'desktop' ? (
+            <DesktopSection />
           ) : (
             <>
               <ImportHistory historyImport={historyImport} disabled={historyBusy} />
@@ -354,6 +366,194 @@ const LocaleSetting = () => {
         />
       }
     />
+  )
+}
+
+const Toggle = ({
+  checked,
+  label,
+  disabled,
+  onChange,
+}: {
+  checked: boolean
+  label: string
+  disabled?: boolean
+  onChange: (checked: boolean) => void
+}) => (
+  <button
+    type="button"
+    role="switch"
+    aria-label={label}
+    aria-checked={checked}
+    disabled={disabled}
+    className={clsx(styles.toggle, checked && styles.toggleOn)}
+    onClick={() => onChange(!checked)}
+  >
+    <span className={styles.toggleThumb} />
+  </button>
+)
+
+/** 桌面设置：托盘、开机启动、自动检查更新、全局快捷键与数据目录。 */
+const DesktopSection = () => {
+  const t = useTranslate()
+  const bridge = window.deepchatDesktop
+  const [info, setInfo] = useState<DesktopInfo | null>(null)
+  const [checking, setChecking] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    void bridge
+      ?.getDesktopInfo()
+      .then((next) => {
+        if (alive) {
+          setInfo(next)
+        }
+      })
+      .catch(() => {
+        if (alive) {
+          showToast(t('desktopSettingsSaveFailed'))
+        }
+      })
+    return () => {
+      alive = false
+    }
+  }, [bridge, t])
+
+  if (!bridge || !info) {
+    return null
+  }
+
+  const apply = async (patch: Partial<DesktopSettings>) => {
+    const previous = info
+    setInfo({ ...info, settings: { ...info.settings, ...patch } })
+    try {
+      const next = await bridge.setDesktopSettings(patch)
+      setInfo(next)
+    } catch {
+      setInfo(previous)
+      showToast(t('desktopSettingsSaveFailed'))
+    }
+  }
+
+  const checkUpdates = async () => {
+    if (checking) {
+      return
+    }
+    setChecking(true)
+    try {
+      const result = await bridge.checkForUpdates()
+      if (!result.ok) {
+        showToast(
+          result.code === 'unsupported'
+            ? t('desktopSettingsUpdatesUnsupported')
+            : (result.message ?? t('desktopSettingsCheckUpdatesFailed')),
+        )
+      }
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  return (
+    <>
+      <SettingCell
+        label={t('desktopSettingsCloseToTrayLabel')}
+        description={t('desktopSettingsCloseToTrayDescription')}
+        status={null}
+        action={
+          <Toggle
+            label={t('desktopSettingsCloseToTrayLabel')}
+            checked={info.settings.closeToTray}
+            onChange={(checked) => void apply({ closeToTray: checked })}
+          />
+        }
+      />
+      <SettingCell
+        label={t('desktopSettingsLaunchAtLoginLabel')}
+        description={t('desktopSettingsLaunchAtLoginDescription')}
+        status={null}
+        action={
+          <Toggle
+            label={t('desktopSettingsLaunchAtLoginLabel')}
+            checked={info.settings.launchAtLogin}
+            onChange={(checked) => void apply({ launchAtLogin: checked })}
+          />
+        }
+      />
+      <SettingCell
+        label={t('desktopSettingsAutoCheckUpdatesLabel')}
+        description={t('desktopSettingsAutoCheckUpdatesDescription')}
+        status={null}
+        action={
+          <Toggle
+            label={t('desktopSettingsAutoCheckUpdatesLabel')}
+            checked={info.settings.autoCheckUpdates}
+            onChange={(checked) => void apply({ autoCheckUpdates: checked })}
+          />
+        }
+      />
+      <SettingCell
+        label={t('desktopSettingsShortcutLabel')}
+        description={
+          info.settings.globalShortcut === null
+            ? t('desktopSettingsShortcutDescription')
+            : info.shortcutRegistered
+              ? t('desktopSettingsShortcutDescription')
+              : t('desktopSettingsShortcutUnavailable')
+        }
+        status={null}
+        action={
+          <input
+            key={info.settings.globalShortcut ?? 'none'}
+            aria-label={t('desktopSettingsShortcutLabel')}
+            className={styles.shortcutInput}
+            defaultValue={info.settings.globalShortcut ?? ''}
+            placeholder={t('desktopSettingsShortcutPlaceholder')}
+            onBlur={(event) => {
+              const value = event.currentTarget.value.trim()
+              const next = value.length > 0 ? value : null
+              if (next !== info.settings.globalShortcut) {
+                void apply({ globalShortcut: next })
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.currentTarget.blur()
+              }
+            }}
+          />
+        }
+      />
+      <SettingCell
+        label={t('desktopSettingsOpenDataDir')}
+        status={null}
+        action={
+          <Button
+            variant="outlined"
+            size="s"
+            onClick={() => {
+              void bridge.openDataDir().then((result) => {
+                if (!result.ok) {
+                  showToast(result.message ?? t('desktopSettingsOpenDataDirFailed'))
+                }
+              })
+            }}
+          >
+            {t('desktopSettingsOpenDataDirAction')}
+          </Button>
+        }
+      />
+      <SettingCell
+        label={t('desktopSettingsVersion')}
+        description={`v${info.version}`}
+        status={null}
+        action={
+          <Button variant="outlined" size="s" disabled={checking} onClick={() => void checkUpdates()}>
+            {checking ? t('desktopSettingsCheckingUpdates') : t('desktopSettingsCheckUpdates')}
+          </Button>
+        }
+      />
+    </>
   )
 }
 

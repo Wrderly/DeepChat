@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
 import { useTranslate } from '../i18n/index.js'
-import { useSettings } from '../services/settings.js'
+import { setSiderCollapsed, useSettings } from '../services/settings.js'
 import { useIsMobile, useMobileViewport, usePreventPageScroll } from './viewport.js'
 import {
   bindChatPersistence,
   initChat,
+  newChat,
   retrySaveSessions,
   selectSession,
   useChatStore,
 } from '../services/chat/store.js'
+import { openSettings } from '../components/settings/settingsDialogState.js'
 import { SearchPanel } from '../components/search/SearchPanel.js'
 import { closeSearchPanel } from '../components/search/searchPanelState.js'
 import { SessionView } from '../components/session/SessionView.js'
@@ -88,6 +90,26 @@ export const App = () => {
 
   useEffect(() => {
     void initChat()
+  }, [])
+
+  // 桌面菜单/托盘命令统一从主进程转发；网页端没有该桥，直接跳过。
+  useEffect(() => {
+    const bridge = window.deepchatDesktop
+    if (!bridge) {
+      return
+    }
+    return bridge.onCommand((command) => {
+      if (command === 'new-chat') {
+        newChat()
+        closeMobileSider()
+      } else if (command === 'open-settings') {
+        openSettings('general')
+      } else if (command === 'open-desktop-settings') {
+        openSettings('desktop')
+      } else if (command === 'toggle-sider') {
+        setSiderCollapsed(!useSettings.getState().siderCollapsed)
+      }
+    })
   }, [])
 
   return (

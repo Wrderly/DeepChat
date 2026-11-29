@@ -404,31 +404,27 @@ protocol.handle('app', async (request) => {
 | 菜单 | 项 | 快捷键 | 行为 |
 | --- | --- | --- | --- |
 | 文件 | 新建会话 | `CmdOrCtrl+N` | 发 `new-chat` |
-| 文件 | 设置… | `CmdOrCtrl+,` | 发 `open-settings`（macOS 放应用菜单） |
-| 文件 | 导出会话… | — | 打开设置→数据 |
-| 文件 | 关闭窗口 | `CmdOrCtrl+W` | 走关闭逻辑 |
-| 文件 | 退出 | `CmdOrCtrl+Q` | `app.quit()`，触发 flush |
-| 编辑 | 撤销/重做/剪切/复制/粘贴/全选 | 系统角色 | `role` 交给 Chromium |
-| 视图 | 重新加载 | `CmdOrCtrl+R` | 仅开发态 |
-| 视图 | 开发者工具 | `Alt+CmdOrCtrl+I` | 仅开发态 |
-| 视图 | 实际大小/放大/缩小 | `CmdOrCtrl+0/+/-` | `role: 'resetZoom'/'zoomIn'/'zoomOut'` |
-| 视图 | 切换侧栏 | `CmdOrCtrl+B` | 发 `toggle-sider`（P2） |
-| 窗口 | 最小化/缩放/前置 | 系统角色 | macOS 用 `role: 'windowMenu'` |
-| 帮助 | 检查更新… | — | `checkForUpdates()` |
-| 帮助 | 打开数据目录 | — | `shell.openPath(app.getPath('userData'))` |
-| 帮助 | 关于 DeepChat | — | `app.showAboutPanel()` |
+| 文件 | 设置 | `CmdOrCtrl+,` | 发 `open-settings`；桌面设置从设置侧栏进入 |
+| 文件 | 检查更新 | — | `checkForUpdates(true)`，无更新/失败弹框 |
+| 文件 | 退出 | Windows `Alt+F4` | `quitApplication()`：flush 后退出，绕过 close-to-tray |
+| 编辑 | 撤销/重做/剪切/复制/粘贴/全选 | 系统角色 | `role: 'editMenu'` |
+| 视图 | 切换侧边栏 | `CmdOrCtrl+B` | 发 `toggle-sider` |
+| 视图 | 重新加载/开发者工具/缩放/全屏 | 系统角色 | `role` 交给 Chromium |
+| 窗口 | 最小化/缩放/关闭 | 系统角色 | `role: 'windowMenu'` |
 
-- macOS 用 `role: 'appMenu' / 'editMenu' / 'viewMenu' / 'windowMenu'` 组装，避免手写系统项；Windows/Linux 用同一套模板去掉应用菜单。
-- 菜单文案按 `app.getLocale()` 选 zh/en；渲染进程切换语言时发 `desktop:set-locale` 重建菜单。
-- 菜单只发“命令”，不直接操作 React 状态；渲染侧用 `onCommand()` 分发（见 7.6）。
-- 全局快捷键（P3，可选）：`CommandOrControl+Shift+Space` 显示/隐藏窗口，`globalShortcut.register` 失败时在设置里显示“被占用”，不静默失败。
+- macOS 用 `role: 'appMenu'`，Windows 使用同一模板去掉应用菜单；`appMenu` 的退出保持系统行为。
+- 当前菜单与托盘文案固定中文；渲染进程语言切换尚未同步到主进程，属于后续 i18n 收尾项。
+- 菜单只发“命令”，不直接操作 React 状态；渲染侧用 `onCommand()` 分发（见 7.5）。
+- 导出、打开数据目录、关于等项不在主菜单；导出在设置→数据，数据目录在设置→桌面端。
+- 全局快捷键：`CommandOrControl+Shift+Space` 显示/隐藏窗口，`globalShortcut.register` 失败时在设置里显示“被占用”，不静默失败；可在桌面设置中清空或改写。
 
 ### 5.6 托盘与关闭行为
 
-- 默认 `closeToTray = false`：点关闭 = 退出（先 flush）。首次开启时提示“关闭窗口后将留在托盘，可从托盘退出”。
-- 开启后：`win.on('close')` 阻止默认并 `hide()`；托盘菜单含“显示主窗口 / 新建会话 / 退出”。
-- `app.isQuitting` 标志区分“用户退出”和“关闭窗口”，避免托盘退出时又被拦回。
-- 托盘图标创建失败（部分 Linux 桌面缺少 libappindicator）时强制关闭 `closeToTray`，并记录日志；不能让用户点了关闭却找不到窗口。
+- 默认 `closeToTray = false`：点关闭 = 退出（先 flush）；这是 `desktop.json` 的默认值，无需首次提示。
+- 开启后：`win.on('close')` 阻止默认并 `hide()`；托盘菜单含“显示主窗口 / 新建会话 / 设置 / 退出”，左键托盘图标切换显示/隐藏。
+- `appState.ts` 的 `isQuitting()`/`beginQuit()` 区分“用户退出”和“关闭窗口”，避免托盘退出时又被拦回。
+- 托盘图标创建失败（图标缺失、Linux 缺少 libappindicator 等）时强制关闭 `closeToTray`，并记录日志；不能让用户点了关闭却找不到窗口。
+- 托盘“退出”与菜单“退出”共用 `quitApplication()`：先 `flushMainWindow()`（最多 3 秒），再 `beginQuit()` + `app.quit()`。
 - macOS 不套用“关闭到托盘”：关闭窗口走系统惯例（销毁窗口、应用留在 Dock），`activate` 时重建。
 
 ### 5.7 文件保存、下载与拖拽
@@ -970,34 +966,43 @@ if (isDesktop) registerFlushHandler(flushChatPersistence)
 
 | 字段 | 类型 | 默认 | 行为 |
 | --- | --- | --- | --- |
-| 关闭窗口时最小化到托盘 | boolean | false | `closeToTray` |
-| 开机启动 | boolean | false | `app.setLoginItemSettings`（Linux 写 autostart，P4） |
-| 启动时最小化 | boolean | false | `--hidden` 启动参数 |
-| 系统通知 | boolean | true | 回复完成且窗口未聚焦时通知 |
-| 自动检查更新 | boolean | true | 关掉后只允许手动检查 |
-| 全局快捷键 | string \| null | `CommandOrControl+Shift+Space` | 显示为 `Ctrl+Shift+Space`（Windows） |
+| 关闭窗口时最小化到托盘 | boolean | false | `closeToTray`；非 macOS 且托盘可用时生效 |
+| 开机启动 | boolean | false | `app.setLoginItemSettings`，仅安装版写入；Linux 后续补 autostart |
+| 自动检查更新 | boolean | true | 启动 5 秒后检查；关掉后只允许手动检查 |
+| 全局快捷键 | string \| null | `CommandOrControl+Shift+Space` | 清空即注销；注册失败时设置页显示“被占用” |
 | 打开数据目录 | action | — | `shell.openPath(app.getPath('userData'))` |
-| 打开日志目录 | action | — | 同上，`userData/logs` |
-| 当前版本 / 检查更新 | action | — | 显示 `0.4.0`，触发检查 |
+| 当前版本 / 检查更新 | action | — | 显示 `app.getVersion()`，手动检查；开发态提示仅安装版支持 |
 
-设置读写经 `desktop.getSettings()` / `desktop.setSettings(patch)`；主进程保存到 `desktop.json`，并立即应用托盘/开机启动/快捷键/菜单（需要重建菜单时重建）。渲染侧用本地 state 做乐观更新，失败回滚并 toast。
+设置读写经 `getDesktopSettings()` / `setDesktopSettings(patch)`；主进程保存到 `desktop.json` 并与窗口状态合并写。渲染侧 `DesktopSection` 先乐观更新，IPC 返回后再以主进程结果覆盖，失败回滚并 toast。设置修改立即应用托盘、开机启动与全局快捷键；菜单无需重建。
 
-新增 i18n 键（zh/en 各一份）：`desktop.settings.*`、`desktop.update.*`、`desktop.menu.*`、`desktop.save.*`、`desktop.tray.*`。保持 `src/i18n/index.ts` 的 key 联合类型，漏翻会在 `tsc` 报错。
+“启动时最小化”“系统通知”“打开日志目录”仍属于后续项，未进入本次实现。
+
+新增 i18n 键（zh/en 各一份，使用 `desktopSettings*` 前缀和 `settingDialogAsideDesktopOptionLabel`）；保持 `src/i18n/index.ts` 的 key 联合类型，漏翻会在 `tsc` 报错。
 
 ### 7.5 菜单命令
 
 `desktop.ts` 暴露 `onCommand`；`App.tsx` 挂载时注册：
 
 ```ts
-useEffect(() => onCommand((command) => {
-  if (command === 'new-chat') void useChatStore.getState().newChat()
-  else if (command === 'open-settings') openSettings('general')
-  else if (command === 'open-data-settings') openSettings('data')
-  else if (command === 'toggle-sider') window.dispatchEvent(new CustomEvent('deepchat:toggle-sider'))
-}), [])
+useEffect(() => {
+  const bridge = window.deepchatDesktop
+  if (!bridge) return
+  return bridge.onCommand((command) => {
+    if (command === 'new-chat') {
+      newChat()
+      closeMobileSider()
+    } else if (command === 'open-settings') {
+      openSettings('general')
+    } else if (command === 'open-desktop-settings') {
+      openSettings('desktop')
+    } else if (command === 'toggle-sider') {
+      setSiderCollapsed(!useSettings.getState().siderCollapsed)
+    }
+  })
+}, [])
 ```
 
-`newChat()` 在 `store.ts:466` 已是 async，直接 `void` 调用；切会话时现有逻辑会 `stopReadAloud`、关搜索面板，不需要在命令层重复。
+`newChat()` 是同步 action；切会话时现有逻辑会 `stopReadAloud`、关搜索面板，不需要在命令层重复。菜单/托盘命令先由主进程 `sendCommand()` 显示并聚焦窗口，再发 `desktop:command`，避免命令发给隐藏页面。
 
 ### 7.6 首帧主题与 CSP
 
@@ -1532,8 +1537,9 @@ portable 版是例外：`PORTABLE_EXECUTABLE_DIR` 存在时，`userData` 是 `<e
 
 - **P0 完成**：`desktop:dev`/`desktop:start` 窗口可启动，窗口尺寸写入 `desktop.json`；受限终端下的 `%APPDATA%`、单实例锁、GPU 首崩已有开发态兜底（见 10 边界表）。
 - **P1 完成**：生产加载 `app://deepchat/`，CSP 用内联脚本 hash 而非 `unsafe-inline`；主进程 `net.request` 桥已覆盖流式 SSE、Abort、FormData 上传；用户已验证窗口、流式回复、图片附件与中断回复。
-- **P2 核心完成**：保存对话框 + 分块写盘、`shareFile` 四态、`SettingsDialog` 导出接入、`flushChatPersistence` 与关窗 3 秒等待已实现，并已由用户验证“导出/导入、取消、关窗后最后一段回复仍在”；外链改系统浏览器、麦克风权限按 origin + audio 放行已实现。托盘、桌面设置分组与菜单命令尚未实现。
-- **P3 安装包验证通过**：`electron-builder.yml`（NSIS + portable、`verifyUpdateCodeSignature:false`、`electronDist`、`signAndEditExecutable:false`）、`build/icon.png`、`build/tray*.png`、`build/entitlements.mac.plist`、`desktop/main/updates.ts`（electron-updater，仅打包版且非 portable 启用）与 `scripts/package-desktop.mjs` 已提交；`.github/workflows/desktop.yml` 只跑 Windows，tag 时用 `gh release` 上传安装包与 `latest.yml`。CI run 8（`c2d16c8`）已成功产出 `DeepChat-0.4.0-win-x64-setup.exe`、`-portable.exe`、`.blockmap`、`latest.yml`，artifact 约 234 MB；本机也用工作区内 `TEMP` 完整生成同名产物。用户已验证安装包可正常安装/启动；自动更新仍需在发布首个 Release 后验证。
+- **P2 完成**：保存对话框 + 分块写盘、`shareFile` 四态、`SettingsDialog` 导出接入、`flushChatPersistence` 与关窗 3 秒等待已实现，并已由用户验证“导出/导入、取消、关窗后最后一段回复仍在”；外链改系统浏览器、麦克风权限按 origin + audio 放行已实现。
+- **托盘/桌面设置/菜单命令已完成**：`desktop/main/{appState,commands,tray,integration}.ts` 与 `settings.ts` 的 `closeToTray`/开机启动/自动检查更新/全局快捷键持久化；`SettingsDialog` 新增桌面端分组；菜单与托盘命令经 `desktop:command` 交给 `App.tsx`。已实测：设置页显示、关闭到托盘与托盘恢复、全局快捷键 `Ctrl+Shift+Space`、设置重启后恢复、关闭托盘后正常退出；菜单项“设置”可打开设置。通知、启动最小化、日志目录与主进程 i18n 尚未实现。
+- **P3 安装包验证通过**：`electron-builder.yml`（NSIS + portable、`verifyUpdateCodeSignature:false`、`electronDist`、`signAndEditExecutable:false`）、`build/icon.png`、`build/tray*.png`、`build/entitlements.mac.plist`、`desktop/main/updates.ts`（electron-updater，仅打包版且非 portable 启用）与 `scripts/package-desktop.mjs` 已提交；`.github/workflows/desktop.yml` 只跑 Windows，tag 时用 `gh release` 上传安装包与 `latest.yml`。CI run 8（`c2d16c8`）已成功产出 `DeepChat-0.4.0-win-x64-setup.exe`、`-portable.exe`、`.blockmap`、`latest.yml`，artifact 约 234 MB；本机也用工作区内 `TEMP` 完整生成同名产物。用户已验证安装包可正常安装/启动；自动更新仍需在下一个版本发布后验证。
 - **配套 CI 回归已修复**：`pages.yml` 与 `android.yml` 原先固定 pnpm 12.6.0，和桌面链路的 pnpm 10 + hoisted 布局不一致，`Install dependencies` 失败。统一为 pnpm 10.15.0 + `--node-linker=hoisted` 后，Pages run `46293131107` 与 Android run `46293130905` 均成功。
 - **v0.4.0 已发布**：[Release](https://github.com/Wrderly/DeepChat/releases/tag/v0.4.0) 已上传 `DeepChat-0.4.0-win-x64-setup.exe`、`-portable.exe`、`.blockmap`、`latest.yml` 与 `deepchat-v0.4.0.apk`；tag 触发的 Windows run `46293882796`、Android run `46293882781` 均成功。自动更新需要在后续版本发布后实际验证。
 

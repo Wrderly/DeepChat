@@ -1,5 +1,20 @@
 import { app, dialog } from 'electron'
 import { autoUpdater } from 'electron-updater'
+import type { DesktopCheckResult } from '../shared/ipc.js'
+import { getDesktopSettings } from './settings.js'
+
+let supported = false
+let initialized = false
+let manualCheck = false
+
+const showMessage = (message: string, detail?: string): void => {
+  void dialog.showMessageBox({
+    type: 'info',
+    title: 'DeepChat',
+    message,
+    ...(detail ? { detail } : {}),
+  })
+}
 
 /**
  * 自动更新只在安装版启用：
@@ -10,12 +25,18 @@ export function setupAutoUpdater(): void {
   if (!app.isPackaged || process.env.PORTABLE_EXECUTABLE_DIR) {
     return
   }
+  supported = true
+  if (initialized) {
+    return
+  }
+  initialized = true
 
   autoUpdater.autoDownload = false
   autoUpdater.autoInstallOnAppQuit = true
   autoUpdater.allowPrerelease = false
 
   autoUpdater.on('update-available', (info) => {
+    manualCheck = false
     void dialog
       .showMessageBox({
         type: 'info',
@@ -32,6 +53,13 @@ export function setupAutoUpdater(): void {
           })
         }
       })
+  })
+
+  autoUpdater.on('update-not-available', () => {
+    if (manualCheck) {
+      manualCheck = false
+      showMessage('当前已是最新版本')
+    }
   })
 
   autoUpdater.on('update-downloaded', (info) => {
@@ -53,12 +81,33 @@ export function setupAutoUpdater(): void {
 
   autoUpdater.on('error', (error) => {
     console.warn('[desktop] update check failed', error.message)
+    if (manualCheck) {
+      manualCheck = false
+      showMessage('检查更新失败', error.message)
+    }
   })
 
-  // 等窗口先显示，避免首屏阶段弹更新框。
+  // 等窗口先显示，避免首屏阶段弹更新框；用户关闭“自动检查”后只在设置里手动检查。
   setTimeout(() => {
-    void autoUpdater.checkForUpdates().catch((error: unknown) => {
-      console.warn('[desktop] update check failed', error)
-    })
+    if (getDesktopSettings().autoCheckUpdates) {
+      void checkForUpdates(false)
+    }
   }, 5000)
+}
+
+/** 手动检查与自动检查共用；返回结果只用于设置页的即时反馈。 */
+export async function checkForUpdates(manual: boolean): Promise<DesktopCheckResult> {
+  if (!supported) {
+    return { ok: false, code: 'unsupported' }
+  }
+  manualCheck = manual
+  try {
+    await autoUpdater.checkForUpdates()
+    return { ok: true }
+  } catch (error) {
+    manualCheck = false
+    const message = error instanceof Error ? error.message : String(error)
+    console.warn('[desktop] update check failed', message)
+    return { ok: false, code: 'error', message }
+  }
 }

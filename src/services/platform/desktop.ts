@@ -44,6 +44,31 @@ type SaveBeginResult =
 
 type SaveResult = { ok: true } | { ok: false; message: string }
 
+export type DesktopSettings = {
+  closeToTray: boolean
+  launchAtLogin: boolean
+  autoCheckUpdates: boolean
+  globalShortcut: string | null
+}
+
+export type DesktopCommand =
+  | 'new-chat'
+  | 'open-settings'
+  | 'open-desktop-settings'
+  | 'toggle-sider'
+
+export type DesktopInfo = {
+  version: string
+  settings: DesktopSettings
+  shortcutRegistered: boolean
+}
+
+export type DesktopCheckResult = {
+  ok: boolean
+  code?: 'unsupported' | 'error'
+  message?: string
+}
+
 interface DesktopBridge {
   platform: string
   versions: {
@@ -60,6 +85,11 @@ interface DesktopBridge {
   saveChunk: (saveId: string, bytes: Uint8Array) => Promise<SaveResult>
   saveEnd: (saveId: string) => Promise<SaveResult>
   saveAbort: (saveId: string) => void
+  getDesktopInfo: () => Promise<DesktopInfo>
+  setDesktopSettings: (patch: Partial<DesktopSettings>) => Promise<DesktopInfo>
+  openDataDir: () => Promise<{ ok: boolean; message?: string }>
+  checkForUpdates: () => Promise<DesktopCheckResult>
+  onCommand: (listener: (command: DesktopCommand) => void) => () => void
 }
 
 declare global {

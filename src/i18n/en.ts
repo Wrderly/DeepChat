@@ -304,4 +304,28 @@ export const en = {
     'The selected model is unavailable. Please check the provider and model in settings.',
   replyApiKeyMissing: 'Add an API key for the current provider first.',
   uploadImageOnly: 'The current model only supports image attachments.',
+  settingDialogAsideDesktopOptionLabel: 'Desktop',
+  desktopSettingsCloseToTrayLabel: 'Close to tray',
+  desktopSettingsCloseToTrayDescription:
+    'Hide the window in the system tray when closed. Use Quit in the tray menu to exit.',
+  desktopSettingsLaunchAtLoginLabel: 'Launch at login',
+  desktopSettingsLaunchAtLoginDescription:
+    'Start DeepChat after signing in. Applies to installed builds only.',
+  desktopSettingsAutoCheckUpdatesLabel: 'Check for updates automatically',
+  desktopSettingsAutoCheckUpdatesDescription:
+    'Check GitHub Releases after startup. Applies to installed builds only.',
+  desktopSettingsShortcutLabel: 'Global shortcut',
+  desktopSettingsShortcutDescription:
+    'Bring DeepChat to the front from any app. Leave empty to disable.',
+  desktopSettingsShortcutUnavailable: 'This shortcut is invalid or already in use. Choose another one.',
+  desktopSettingsShortcutPlaceholder: 'e.g. CommandOrControl+Shift+Space',
+  desktopSettingsOpenDataDir: 'Data folder',
+  desktopSettingsOpenDataDirAction: 'Open',
+  desktopSettingsOpenDataDirFailed: 'Could not open the data folder',
+  desktopSettingsSaveFailed: 'Could not save desktop settings',
+  desktopSettingsVersion: 'Version',
+  desktopSettingsCheckUpdates: 'Check for updates',
+  desktopSettingsCheckingUpdates: 'Checking...',
+  desktopSettingsCheckUpdatesFailed: 'Could not check for updates',
+  desktopSettingsUpdatesUnsupported: 'Automatic updates are only available in installed builds',
 } satisfies Record<keyof typeof zh, string>

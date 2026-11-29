@@ -1,13 +1,37 @@
 import path from 'node:path'
 import { BrowserWindow, app, dialog, nativeTheme, shell } from 'electron'
 import { APP_ORIGIN } from '../shared/constants.js'
-import { resolveWindowState, scheduleWindowStateSave } from './settings.js'
+import { isQuitting } from './appState.js'
+import { getDesktopSettings, resolveWindowState, scheduleWindowStateSave } from './settings.js'
 
 let mainWindow: BrowserWindow | null = null
 
 const windowBackground = (): string => (nativeTheme.shouldUseDarkColors ? '#151517' : '#ffffff')
 
+let canHideToTray: () => boolean = () => false
+
+/** 由集成层注入托盘状态，避免 window ↔ tray 的模块环。 */
+export const setCanHideToTray = (check: () => boolean): void => {
+  canHideToTray = check
+}
+
 export const getMainWindow = (): BrowserWindow | null => mainWindow
+
+/** 退出前让渲染层把流式缓冲与待写会话落盘；窗口已销毁时直接返回。 */
+export const flushMainWindow = async (): Promise<void> => {
+  const window = mainWindow
+  if (!window || window.isDestroyed()) {
+    return
+  }
+  try {
+    await window.webContents.executeJavaScript(
+      'window.__deepchatFlush ? window.__deepchatFlush() : true',
+      true
+    )
+  } catch (error) {
+    console.warn('[desktop] flush before quit failed:', error)
+  }
+}
 
 export const focusMainWindow = (): boolean => {
   if (!mainWindow) {
@@ -140,7 +164,14 @@ export const createMainWindow = (): BrowserWindow => {
   let allowClose = false
   let closing = false
   window.on('close', (event) => {
-    if (allowClose) {
+    // 托盘“退出”已经先 flush，并设置了这个标志；这里不能再拦回托盘。
+    if (isQuitting() || allowClose) {
+      return
+    }
+    // macOS 保持系统惯例：关闭窗口销毁窗口，应用留在 Dock。
+    if (process.platform !== 'darwin' && getDesktopSettings().closeToTray && canHideToTray()) {
+      event.preventDefault()
+      window.hide()
       return
     }
     event.preventDefault()
@@ -148,14 +179,10 @@ export const createMainWindow = (): BrowserWindow => {
       return
     }
     closing = true
-    const flush = window.webContents.executeJavaScript(
-      'window.__deepchatFlush ? window.__deepchatFlush() : true',
-      true
-    )
     const timeout = new Promise<boolean>((resolve) => {
       setTimeout(() => resolve(true), 3000)
     })
-    void Promise.race([flush, timeout])
+    void Promise.race([flushMainWindow().then(() => true), timeout])
       .catch(() => true)
       .then(() => {
         if (!window.isDestroyed()) {

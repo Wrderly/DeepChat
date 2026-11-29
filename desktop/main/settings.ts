@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { app, screen, type BrowserWindow } from 'electron'
+import type { DesktopSettings } from '../shared/ipc.js'
 
 export type WindowState = {
   x: number
@@ -13,12 +14,20 @@ export type WindowState = {
 type DesktopFile = {
   version: 1
   window?: Omit<WindowState, 'x' | 'y'> & { x?: number; y?: number }
+  settings?: Partial<DesktopSettings>
 }
 
 const DEFAULT_WIDTH = 1280
 const DEFAULT_HEIGHT = 800
 const MIN_WIDTH = 960
 const MIN_HEIGHT = 600
+
+export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
+  closeToTray: false,
+  launchAtLogin: false,
+  autoCheckUpdates: true,
+  globalShortcut: 'CommandOrControl+Shift+Space',
+}
 
 let cache: DesktopFile | undefined
 
@@ -34,35 +43,92 @@ const toNumber = (value: unknown): number | undefined => {
   return Math.round(value)
 }
 
+const readBoolean = (value: unknown): boolean | undefined =>
+  typeof value === 'boolean' ? value : undefined
+
+const sanitizeSettings = (value: unknown): Partial<DesktopSettings> => {
+  if (!isRecord(value)) {
+    return {}
+  }
+  const result: Partial<DesktopSettings> = {}
+  const closeToTray = readBoolean(value.closeToTray)
+  const launchAtLogin = readBoolean(value.launchAtLogin)
+  const autoCheckUpdates = readBoolean(value.autoCheckUpdates)
+  if (closeToTray !== undefined) {
+    result.closeToTray = closeToTray
+  }
+  if (launchAtLogin !== undefined) {
+    result.launchAtLogin = launchAtLogin
+  }
+  if (autoCheckUpdates !== undefined) {
+    result.autoCheckUpdates = autoCheckUpdates
+  }
+  if (typeof value.globalShortcut === 'string') {
+    const shortcut = value.globalShortcut.trim().slice(0, 80)
+    result.globalShortcut = shortcut.length > 0 ? shortcut : null
+  } else if (value.globalShortcut === null) {
+    result.globalShortcut = null
+  }
+  return result
+}
+
 const readDesktopFile = (): DesktopFile => {
   if (cache) {
     return cache
   }
   try {
     const parsed: unknown = JSON.parse(readFileSync(desktopFilePath(), 'utf8'))
-    if (isRecord(parsed) && parsed.version === 1 && isRecord(parsed.window)) {
-      const width = toNumber(parsed.window.width)
-      const height = toNumber(parsed.window.height)
-      if (width !== undefined && height !== undefined) {
-        cache = {
-          version: 1,
-          window: {
+    if (isRecord(parsed) && parsed.version === 1) {
+      const next: DesktopFile = { version: 1 }
+      if (isRecord(parsed.window)) {
+        const width = toNumber(parsed.window.width)
+        const height = toNumber(parsed.window.height)
+        if (width !== undefined && height !== undefined) {
+          next.window = {
             x: toNumber(parsed.window.x),
             y: toNumber(parsed.window.y),
             width,
             height,
             maximized: parsed.window.maximized === true,
-          },
+          }
         }
-        return cache
       }
+      next.settings = sanitizeSettings(parsed.settings)
+      cache = next
+      return cache
     }
   } catch (error) {
-    // 首次启动、文件损坏或没有权限时都用默认窗口，不应该阻塞应用启动。
+    // 首次启动、文件损坏或没有权限时都用默认值，不应该阻塞应用启动。
     console.warn('Failed to read desktop.json, using defaults:', error)
   }
   cache = { version: 1 }
   return cache
+}
+
+const writeDesktopFile = (data: DesktopFile): void => {
+  cache = data
+  try {
+    const file = desktopFilePath()
+    mkdirSync(path.dirname(file), { recursive: true })
+    const temporary = `${file}.tmp`
+    writeFileSync(temporary, JSON.stringify(data, null, 2))
+    renameSync(temporary, file)
+  } catch (error) {
+    // 窗口/设置状态写失败不影响使用，下次启动回到默认值即可。
+    console.warn('Failed to save desktop.json:', error)
+  }
+}
+
+export const getDesktopSettings = (): DesktopSettings => ({
+  ...DEFAULT_DESKTOP_SETTINGS,
+  ...readDesktopFile().settings,
+})
+
+export const setDesktopSettings = (patch: Partial<DesktopSettings>): DesktopSettings => {
+  const current = readDesktopFile()
+  const next = { ...getDesktopSettings(), ...sanitizeSettings(patch) }
+  writeDesktopFile({ ...current, version: 1, settings: next })
+  return next
 }
 
 const clamp = (value: number, min: number, max: number): number =>
@@ -101,21 +167,11 @@ export const saveWindowState = (window: BrowserWindow): void => {
     return
   }
   const bounds = window.isMaximized() ? window.getNormalBounds() : window.getBounds()
-  const data: DesktopFile = {
+  writeDesktopFile({
+    ...readDesktopFile(),
     version: 1,
     window: { ...bounds, maximized: window.isMaximized() },
-  }
-  cache = data
-  try {
-    const file = desktopFilePath()
-    mkdirSync(path.dirname(file), { recursive: true })
-    const temporary = `${file}.tmp`
-    writeFileSync(temporary, JSON.stringify(data, null, 2))
-    renameSync(temporary, file)
-  } catch (error) {
-    // 窗口状态写失败不影响使用，下次启动回到默认位置即可。
-    console.warn('Failed to save desktop.json:', error)
-  }
+  })
 }
 
 /** 拖动/缩放会连续触发，合并成一次写盘，避免把磁盘打满。 */
