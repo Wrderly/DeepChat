@@ -25,7 +25,9 @@ pnpm build
 
 产物位于 `dist/`，可直接用于静态托管，也可同步进安卓工程。
 
-### 桌面端（P3 预览）
+### 桌面端
+
+Windows 安装包（NSIS + 便携版）已发布到 [v0.4.0 Release](https://github.com/Wrderly/DeepChat/releases/tag/v0.4.0)。安装包未签名，首次启动可能触发 SmartScreen 提示。
 
 Electron 外壳位于 `desktop/`。当前会打开窗口、记住窗口尺寸，用 `app://deepchat/` 提供生产页面，并由主进程网络桥转发模型 API 请求，因此流式回复、`AbortSignal` 和附件上传都不受 CORS 影响。导出使用系统保存对话框并分块写盘，关窗会等待会话数据落盘；打包版会检查 GitHub Release 自动更新。完整方案见 [docs/desktop.md](docs/desktop.md)。
 
