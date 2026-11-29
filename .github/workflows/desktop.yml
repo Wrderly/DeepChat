@@ -50,7 +50,7 @@ jobs:
         run: pnpm desktop:dist
 
       - name: Upload build artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540b1b5b3d1a17b6f38b3b3c # v4.6.2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: deepchat-windows
           if-no-files-found: error
