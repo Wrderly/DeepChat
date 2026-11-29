@@ -62,8 +62,14 @@ jobs:
         run: |
           set -o pipefail
           pnpm desktop:dist 2>&1 | tee build-installers.log || {
-            tail -n 40 build-installers.log | while IFS= read -r line; do
-              echo "::error::$line"
+            line=$(grep -n '⨯' build-installers.log | tail -1 | cut -d: -f1)
+            if [ -z "$line" ]; then
+              line=$(wc -l < build-installers.log)
+            fi
+            start=$((line - 8))
+            if [ "$start" -lt 1 ]; then start=1; fi
+            sed -n "${start},$((line + 24))p" build-installers.log | while IFS= read -r out; do
+              echo "::error::$out"
             done
             exit 1
           }
