@@ -25,6 +25,28 @@ pnpm build
 
 产物位于 `dist/`，可直接用于静态托管，也可同步进安卓工程。
 
+### 桌面端（P3 预览）
+
+Electron 外壳位于 `desktop/`。当前会打开窗口、记住窗口尺寸，用 `app://deepchat/` 提供生产页面，并由主进程网络桥转发模型 API 请求，因此流式回复、`AbortSignal` 和附件上传都不受 CORS 影响。导出使用系统保存对话框并分块写盘，关窗会等待会话数据落盘；打包版会检查 GitHub Release 自动更新。完整方案见 [docs/desktop.md](docs/desktop.md)。
+
+```sh
+pnpm desktop:dev
+```
+
+用生产 Web 产物启动桌面外壳：
+
+```sh
+pnpm build
+pnpm desktop:build
+pnpm desktop:start
+```
+
+生成 Windows 安装包（NSIS + 便携版）：
+
+```sh
+pnpm desktop:dist
+```
+
 ## 功能
 
 - **会话**：新建会话、按首条提问自动命名、重命名、删除；消息存在多个版本时可在分支间切换；从任意消息分支出新会话，新会话带上该轮提问与回答。

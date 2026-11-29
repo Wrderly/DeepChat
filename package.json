@@ -1,15 +1,24 @@
 {
   "name": "deepchat",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "description": "本地优先的网页聊天客户端，可打包为安卓应用。",
+  "author": "Wrderly <wrderly@users.noreply.github.com>",
   "license": "MIT",
   "private": true,
   "type": "module",
+  "main": "desktop-dist/main.cjs",
   "scripts": {
     "dev": "rspack serve -c rspack.config.ts",
-    "build": "rm -rf dist && NODE_ENV=production rspack build -c rspack.config.ts",
+    "build": "node scripts/build-web.mjs",
+    "desktop:dev": "node scripts/desktop-dev.mjs",
+    "desktop:build": "node scripts/build-desktop.mjs",
+    "desktop:start": "node scripts/desktop-start.mjs",
+    "desktop:pack": "node scripts/package-desktop.mjs --dir",
+    "desktop:dist": "node scripts/package-desktop.mjs",
+    "desktop:probe": "node scripts/desktop-probe.mjs",
     "type": "tsc -p tsconfig.json",
-    "lint": "oxlint src rspack.config.ts",
+    "type:desktop": "tsc -p desktop/tsconfig.json",
+    "lint": "oxlint src desktop rspack.config.ts scripts",
     "format": "oxfmt --write .",
     "android:sync": "cap sync android"
   },
@@ -47,8 +56,18 @@
     "@rspack/dev-server": "2.0.1",
     "@swc/helpers": "0.5.23",
     "@types/node": "~20.9.2",
+    "electron": "45.5.0",
+    "electron-builder": "26.0.12",
+    "electron-updater": "6.6.2",
+    "esbuild": "0.28.2",
     "oxfmt": "0.48.0",
     "oxlint": "1.63.0",
     "typescript": "7.0.2"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "electron",
+      "esbuild"
+    ]
   }
 }

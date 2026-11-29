@@ -1,4 +1,5 @@
 import { translate, type TranslationMessage } from '../../i18n/index.js'
+import { desktopFetch, isDesktop } from '../platform/desktop.js'
 import { resizeUploadImage } from '../../utils/resizeUploadImage.js'
 import type { FileObject, FilePurpose } from './types.js'
 
@@ -62,7 +63,7 @@ export const readErrorResponse = async (
 export const request = async (url: string, init: RequestInit): Promise<Response> => {
   let response: Response
   try {
-    response = await fetch(url, init)
+    response = await (isDesktop() ? desktopFetch(url, init) : fetch(url, init))
   } catch (error) {
     if (init.signal?.aborted) {
       throw error

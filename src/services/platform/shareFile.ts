@@ -1,6 +1,9 @@
 import { Capacitor } from '@capacitor/core'
 import { Directory, Filesystem } from '@capacitor/filesystem'
 import { Share } from '@capacitor/share'
+import { isDesktop, saveFileToDesktop } from './desktop.js'
+
+export type ShareResult = 'shared' | 'canceled' | 'unsupported' | 'failed'
 
 /** 把 Blob 读成不带 data URL 前缀的 base64，Capacitor 的 Filesystem 只接受这种格式。 */
 const toBase64 = (blob: Blob) =>
@@ -20,20 +23,28 @@ const toBase64 = (blob: Blob) =>
   })
 
 /**
- * 原生壳里把文件写进应用缓存目录并唤起系统分享面板。
- * 浏览器里返回 false，调用方继续用 `<a download>` 下载。
+ * 桌面端走系统保存对话框并分块写盘；Android 写入应用缓存后唤起系统分享；
+ * 浏览器返回 unsupported，调用方继续用 `<a download>` 下载。
  */
-export const shareFile = async (blob: Blob, name: string): Promise<boolean> => {
-  if (!Capacitor.isNativePlatform()) {
-    return false
+export const shareFile = async (blob: Blob, name: string): Promise<ShareResult> => {
+  if (isDesktop()) {
+    const result = await saveFileToDesktop(blob, name)
+    return result === 'saved' ? 'shared' : result
   }
-  const data = await toBase64(blob)
-  const { uri } = await Filesystem.writeFile({
-    path: name,
-    data,
-    directory: Directory.Cache,
-    recursive: true,
-  })
-  await Share.share({ title: name, url: uri, dialogTitle: name })
-  return true
+  if (!Capacitor.isNativePlatform()) {
+    return 'unsupported'
+  }
+  try {
+    const data = await toBase64(blob)
+    const { uri } = await Filesystem.writeFile({
+      path: name,
+      data,
+      directory: Directory.Cache,
+      recursive: true,
+    })
+    await Share.share({ title: name, url: uri, dialogTitle: name })
+    return 'shared'
+  } catch {
+    return 'failed'
+  }
 }

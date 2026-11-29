@@ -124,6 +124,7 @@ const pendingFiles = new Map<string, db.StoredFile[]>()
 const inlineBlobs = new Map<string, Blob>()
 const deletingSessions = new Set<string>()
 const deletionTasks = new Set<Promise<boolean>>()
+const pendingSaves = new Set<Promise<void>>()
 const streamFlushes = new Map<string, () => void>()
 let accessSequence = 0
 let historyEpoch = 0
@@ -201,7 +202,7 @@ const persist = (sessionId: string) => {
     }
     const epoch = historyEpoch
     const files = pendingFiles.get(sessionId)
-    void db
+    const task = db
       .saveSession(session, files)
       .then(() => {
         if (epoch !== historyEpoch || !getSession(sessionId)) {
@@ -228,6 +229,11 @@ const persist = (sessionId: string) => {
           }))
         }
       })
+    pendingSaves.add(task)
+    void task.then(
+      () => pendingSaves.delete(task),
+      () => pendingSaves.delete(task)
+    )
   }
 }
 
@@ -237,22 +243,39 @@ export const retrySaveSessions = () => {
   }
 }
 
-/** 离开前先合并尚未绘制的增量；隐藏期间浏览器可能暂停动画帧。 */
-export const bindChatPersistence = () => {
-  const save = () => {
-    if (get().importingHistory) {
-      return
-    }
-    for (const [id, flush] of streamFlushes) {
-      flush()
+/** 合并尚未绘制的增量并触发一次落盘；不等待 IndexedDB 事务完成。 */
+const flushLiveSessions = (): void => {
+  if (get().importingHistory) {
+    return
+  }
+  for (const [id, flush] of streamFlushes) {
+    flush()
+    persist(id)
+  }
+  for (const id of unsavedSessions) {
+    if (!streamFlushes.has(id)) {
       persist(id)
     }
-    for (const id of unsavedSessions) {
-      if (!streamFlushes.has(id)) {
-        persist(id)
-      }
-    }
   }
+}
+
+/**
+ * 桌面端关窗前调用：先 flush 流式缓冲，再等待已提交的 IndexedDB 写入结束。
+ * 最多重试三轮，避免 flush 过程中又产生新的待保存会话。
+ */
+export const flushChatPersistence = async (): Promise<void> => {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    flushLiveSessions()
+    if (pendingSaves.size === 0 && unsavedSessions.size === 0) {
+      return
+    }
+    await Promise.allSettled([...pendingSaves])
+  }
+}
+
+/** 离开前先合并尚未绘制的增量；隐藏期间浏览器可能暂停动画帧。 */
+export const bindChatPersistence = () => {
+  const save = flushLiveSessions
   const onVisibilityChange = () => {
     if (document.visibilityState === 'hidden') {
       save()

@@ -635,10 +635,14 @@ const ExportHistory = ({ disabled }: { disabled: boolean }) => {
     setStatus(null)
     try {
       const { name, blob } = await exportHistory()
-      // 原生壳里 blob 下载不会触发，改走「写入缓存 + 系统分享」。
-      if (await shareFile(blob, name)) {
+      const result = await shareFile(blob, name)
+      if (result === 'shared' || result === 'canceled') {
         return
       }
+      if (result === 'failed') {
+        throw new Error('history export failed')
+      }
+      // 浏览器不支持原生保存/分享时退回 <a download>。
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url

@@ -25,6 +25,28 @@ pnpm build
 
 The output lives in `dist/`, ready for any static host or for the Android shell.
 
+### Desktop (P3 preview)
+
+The Electron shell lives in `desktop/`. It opens the window, remembers its size, serves the production bundle from `app://deepchat/`, and routes model/API traffic through the main-process network bridge so streaming, `AbortSignal` and uploads work without CORS. Export uses a native save dialog with chunked writes, closing the window waits for pending chat writes, and packaged builds check GitHub Releases for updates. See [docs/desktop.md](docs/desktop.md) for the full plan.
+
+```sh
+pnpm desktop:dev
+```
+
+To run the built shell against the production web bundle:
+
+```sh
+pnpm build
+pnpm desktop:build
+pnpm desktop:start
+```
+
+To produce Windows installers (NSIS + portable):
+
+```sh
+pnpm desktop:dist
+```
+
 ## Features
 
 - **Chats**: create chats, auto-title them from the first question, rename and delete; switch between message branches; branch a new chat from any message, carrying that question and answer along.

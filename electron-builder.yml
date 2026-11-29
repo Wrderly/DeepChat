@@ -1,0 +1,61 @@
+appId: com.wrderly.deepchat
+productName: DeepChat
+copyright: Copyright © 2026 DeepChat
+directories:
+  buildResources: build
+  output: release
+files:
+  - dist/**/*
+  - desktop-dist/**/*
+  - package.json
+  - LICENSE
+  - '!node_modules/**/*'
+extraResources:
+  - from: build/tray.png
+    to: tray.png
+  - from: build/trayTemplate.png
+    to: trayTemplate.png
+asar: true
+compression: maximum
+npmRebuild: false
+publish:
+  provider: github
+  owner: Wrderly
+  repo: DeepChat
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+  icon: build/icon.png
+  verifyUpdateCodeSignature: false
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: DeepChat
+  artifactName: ${productName}-${version}-win-${arch}-setup.${ext}
+portable:
+  artifactName: ${productName}-${version}-win-${arch}-portable.${ext}
+mac:
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  icon: build/icon.png
+  category: public.app-category.productivity
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+linux:
+  target:
+    - AppImage
+    - deb
+  icon: build/icon.png
+  category: Network
+  maintainer: Wrderly
