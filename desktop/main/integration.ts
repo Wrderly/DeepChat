@@ -1,5 +1,10 @@
 import { app, globalShortcut, ipcMain, shell } from 'electron'
-import type { DesktopInfo, DesktopSettings } from '../shared/ipc.js'
+import type {
+  DesktopCapabilities,
+  DesktopInfo,
+  DesktopSettings,
+  DesktopUpdateMode,
+} from '../shared/ipc.js'
 import { beginQuit } from './appState.js'
 import { getDesktopSettings, setDesktopSettings } from './settings.js'
 import { createTray, destroyTray, hasTray } from './tray.js'
@@ -24,14 +29,35 @@ const isShortcutActive = (settings: DesktopSettings): boolean =>
   registeredShortcut === settings.globalShortcut &&
   isRegistered(settings.globalShortcut)
 
-const info = (): DesktopInfo => {
-  const settings = getDesktopSettings()
+const isPortable = (): boolean => Boolean(process.env.PORTABLE_EXECUTABLE_DIR)
+
+const capabilities = (): DesktopCapabilities => {
+  const installed = app.isPackaged && !isPortable()
   return {
-    version: app.getVersion(),
-    settings,
-    shortcutRegistered: isShortcutActive(settings),
+    launchAtLogin:
+      installed && (process.platform === 'win32' || process.platform === 'darwin'),
+    autoUpdate: installed,
   }
 }
+
+const updateMode = (): DesktopUpdateMode => {
+  const caps = capabilities()
+  if (caps.autoUpdate) {
+    return 'auto'
+  }
+  // 便携版不能自动替换自身，但可以检查 GitHub 上是否有新版本。
+  return isPortable() ? 'check-only' : 'none'
+}
+
+const createInfo = (settings: DesktopSettings): DesktopInfo => ({
+  version: app.getVersion(),
+  settings,
+  shortcutRegistered: isShortcutActive(settings),
+  updateMode: updateMode(),
+  capabilities: capabilities(),
+})
+
+const info = (): DesktopInfo => createInfo(getDesktopSettings())
 
 const applyShortcut = (accelerator: string | null): boolean => {
   if (!accelerator) {
@@ -116,11 +142,7 @@ export const applyDesktopSettings = (): DesktopInfo => {
   setCanHideToTray(hasTray)
   applyLaunchAtLogin(settings.launchAtLogin)
   applyShortcut(settings.globalShortcut)
-  return {
-    version: app.getVersion(),
-    settings,
-    shortcutRegistered: isShortcutActive(settings),
-  }
+  return createInfo(settings)
 }
 
 export const setupDesktopIntegration = (): void => {

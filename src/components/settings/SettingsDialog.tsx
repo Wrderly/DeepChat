@@ -468,30 +468,34 @@ const DesktopSection = () => {
           />
         }
       />
-      <SettingCell
-        label={t('desktopSettingsLaunchAtLoginLabel')}
-        description={t('desktopSettingsLaunchAtLoginDescription')}
-        status={null}
-        action={
-          <Toggle
-            label={t('desktopSettingsLaunchAtLoginLabel')}
-            checked={info.settings.launchAtLogin}
-            onChange={(checked) => void apply({ launchAtLogin: checked })}
-          />
-        }
-      />
-      <SettingCell
-        label={t('desktopSettingsAutoCheckUpdatesLabel')}
-        description={t('desktopSettingsAutoCheckUpdatesDescription')}
-        status={null}
-        action={
-          <Toggle
-            label={t('desktopSettingsAutoCheckUpdatesLabel')}
-            checked={info.settings.autoCheckUpdates}
-            onChange={(checked) => void apply({ autoCheckUpdates: checked })}
-          />
-        }
-      />
+      {info.capabilities.launchAtLogin && (
+        <SettingCell
+          label={t('desktopSettingsLaunchAtLoginLabel')}
+          description={t('desktopSettingsLaunchAtLoginDescription')}
+          status={null}
+          action={
+            <Toggle
+              label={t('desktopSettingsLaunchAtLoginLabel')}
+              checked={info.settings.launchAtLogin}
+              onChange={(checked) => void apply({ launchAtLogin: checked })}
+            />
+          }
+        />
+      )}
+      {info.capabilities.autoUpdate && (
+        <SettingCell
+          label={t('desktopSettingsAutoCheckUpdatesLabel')}
+          description={t('desktopSettingsAutoCheckUpdatesDescription')}
+          status={null}
+          action={
+            <Toggle
+              label={t('desktopSettingsAutoCheckUpdatesLabel')}
+              checked={info.settings.autoCheckUpdates}
+              onChange={(checked) => void apply({ autoCheckUpdates: checked })}
+            />
+          }
+        />
+      )}
       <SettingCell
         label={t('desktopSettingsShortcutLabel')}
         description={
@@ -545,11 +549,19 @@ const DesktopSection = () => {
       />
       <SettingCell
         label={t('desktopSettingsVersion')}
-        description={`v${info.version}`}
+        description={
+          info.updateMode === 'check-only'
+            ? `v${info.version} · ${t('desktopSettingsPortableHint')}`
+            : `v${info.version}`
+        }
         status={null}
         action={
           <Button variant="outlined" size="s" disabled={checking} onClick={() => void checkUpdates()}>
-            {checking ? t('desktopSettingsCheckingUpdates') : t('desktopSettingsCheckUpdates')}
+            {checking
+              ? t('desktopSettingsCheckingUpdates')
+              : info.updateMode === 'check-only'
+                ? t('desktopSettingsCheckNewVersion')
+                : t('desktopSettingsCheckUpdates')}
           </Button>
         }
       />

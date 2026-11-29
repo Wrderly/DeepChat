@@ -33,16 +33,14 @@ export const setupMenu = (): void => {
           label: '检查更新',
           click: () => {
             void checkForUpdates(true).then((result) => {
-              if (result.ok) {
+              // 安装版的失败/无更新、便携版的查询结果都由 updates.ts 自己弹框。
+              if (result.ok || result.code !== 'unsupported') {
                 return
               }
               void dialog.showMessageBox({
                 type: 'info',
                 title: 'DeepChat',
-                message:
-                  result.code === 'unsupported'
-                    ? '自动更新仅支持安装版'
-                    : `检查更新失败：${result.message ?? '未知错误'}`,
+                message: '自动更新仅支持安装版',
               })
             })
           },

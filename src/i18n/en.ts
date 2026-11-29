@@ -325,6 +325,9 @@ export const en = {
   desktopSettingsSaveFailed: 'Could not save desktop settings',
   desktopSettingsVersion: 'Version',
   desktopSettingsCheckUpdates: 'Check for updates',
+  desktopSettingsCheckNewVersion: 'Check for a new version',
+  desktopSettingsPortableHint:
+    'Portable builds do not update automatically. Download and replace manually when a new version is available.',
   desktopSettingsCheckingUpdates: 'Checking...',
   desktopSettingsCheckUpdatesFailed: 'Could not check for updates',
   desktopSettingsUpdatesUnsupported: 'Automatic updates are only available in installed builds',

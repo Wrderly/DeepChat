@@ -57,10 +57,19 @@ export type DesktopCommand =
   | 'open-desktop-settings'
   | 'toggle-sider'
 
+export type DesktopUpdateMode = 'auto' | 'check-only' | 'none'
+
+export type DesktopCapabilities = {
+  launchAtLogin: boolean
+  autoUpdate: boolean
+}
+
 export type DesktopInfo = {
   version: string
   settings: DesktopSettings
   shortcutRegistered: boolean
+  updateMode: DesktopUpdateMode
+  capabilities: DesktopCapabilities
 }
 
 export type DesktopCheckResult = {

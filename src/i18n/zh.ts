@@ -302,6 +302,8 @@ export const zh = {
   desktopSettingsSaveFailed: '桌面设置保存失败',
   desktopSettingsVersion: '版本',
   desktopSettingsCheckUpdates: '检查更新',
+  desktopSettingsCheckNewVersion: '检查新版本',
+  desktopSettingsPortableHint: '便携版不会自动更新，检查到新版本后请手动下载替换。',
   desktopSettingsCheckingUpdates: '检查中...',
   desktopSettingsCheckUpdatesFailed: '检查更新失败',
   desktopSettingsUpdatesUnsupported: '自动更新仅支持安装版',
