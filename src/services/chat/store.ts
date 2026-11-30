@@ -62,8 +62,6 @@ import {
   type UserMessage,
 } from './types.js'
 
-/** 所有生成请求统一携带的助手身份说明 */
-export const SYSTEM_PROMPT = '该助手为DeepSeek，由深度求索公司创造。'
 /** 保留最近打开的详情；当前会话、生成中及尚未成功保存的会话不淘汰。 */
 const SESSION_CACHE_LIMIT = 5
 /** 服务端判定 file_id 失效后，重新补传并重发的最多次数（不含首次请求） */
@@ -297,7 +295,8 @@ export const bindChatPersistence = () => {
 
 /**
  * 按当前开关创建回复：深度思考对应 thinking，智能搜索只在 DeepSeek 提供商下开启，
- * 参数与安全审核级别取会话覆盖值或设置页默认值；模型不可用时保留快照，由请求阶段给出提示。
+ * 参数与安全审核级别取会话覆盖值或设置页默认值；系统提示词只取会话值，缺省表示不发送。
+ * 模型不可用时保留快照，由请求阶段给出提示。
  */
 const createReply = (
   session: Pick<Session, 'options' | 'safetyCheck' | 'systemPrompt'> | null | undefined,
@@ -641,7 +640,7 @@ export const setSessionSafetyCheck = (
   scheduleSessionSave(sessionId)
 }
 
-/** 会话级系统提示词：空白视为未设置，回到内置默认提示词；不改变会话的更新顺序 */
+/** 会话级系统提示词：空白视为未设置，表示不发送；不改变会话的更新顺序 */
 export const setSessionSystemPrompt = (sessionId: string, prompt: string) => {
   if (get().importingHistory || deletingSessions.has(sessionId) || !getSession(sessionId)) {
     return
@@ -1345,10 +1344,7 @@ const readInlineFile = async (file: FileAttachment, signal: AbortSignal) => {
 /** 非 Files API 提供商：把会进入上下文的历史提问与本轮提问里的图片都内联 */
 const loadInlineFiles = async (request: Request, signal: AbortSignal): Promise<InlineFiles> => {
   const inline = new Map<string, InlineFile>()
-  const users = [
-    ...getContextRounds(request.history).map(([user]) => user),
-    request.question,
-  ]
+  const users = [...getContextRounds(request.history).map(([user]) => user), request.question]
   for (const user of users) {
     for (const file of user.files) {
       if (!file.isImage || inline.has(file.id)) {
@@ -1425,9 +1421,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         reply = { ...reply, latestReminder }
         updateReply(sessionId, reply)
         persist(sessionId)
-        const inlineFiles = preset
-          ? undefined
-          : await loadInlineFiles(prepared, controller.signal)
+        const inlineFiles = preset ? undefined : await loadInlineFiles(prepared, controller.signal)
         const messages = toRequestMessages(
           prepared.history,
           prepared.question,
@@ -1440,7 +1434,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           { provider, apiKey: provider.apiKey },
           {
             model: model.id,
-            system: initial.systemPrompt ?? SYSTEM_PROMPT,
+            system: initial.systemPrompt ?? '',
             messages,
             thinking: initial.thinking ?? false,
             search: preset && Boolean(initial.search),

@@ -89,7 +89,7 @@ export type AssistantMessage = MessageBranch & {
   safetyCheck?: SafetyCheckLevel
   /** 本轮请求使用的生成参数快照，续写与重新生成各自独立；历史消息中缺省表示按默认值请求 */
   options?: ApiOptions
-  /** 本轮请求使用的系统提示词快照；缺省表示使用内置默认提示词 */
+  /** 本轮请求使用的系统提示词快照；缺省表示不发送系统提示词 */
   systemPrompt?: string
   /** 本轮请求的系统信息快照；各回答版本独立保存，续写沿用。历史消息中缺省的快照保持为空。 */
   latestReminder?: string
@@ -128,7 +128,7 @@ export type Session = {
   options?: ApiOptions
   /** 会话级安全审核级别；缺省时跟随设置页里的默认值 */
   safetyCheck?: SafetyCheckLevel
-  /** 会话级系统提示词；缺省时使用内置默认提示词 */
+  /** 会话级系统提示词；新建会话时从设置页的默认值复制，缺省表示不发送 */
   systemPrompt?: string
   /** 会话当前选择的模型；缺省时使用全局默认模型 */
   model?: ModelRef

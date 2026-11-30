@@ -9,9 +9,13 @@ export type Locale = 'zh-CN' | 'en-US'
 /** 主题偏好；默认跟随系统 */
 export type ThemePreference = 'light' | 'dark' | 'system'
 
+/** 内置默认系统提示词；只作为全局设置的初始值与「还原内置提示词」的目标 */
+export const BUILTIN_SYSTEM_PROMPT = '该助手为DeepSeek，由深度求索公司创造。'
+
 /**
  * 本机设置，存 localStorage：语言、主题、位置、朗读音色、深度思考与智能搜索开关、
- * 侧边栏收起状态、新对话默认使用的生成参数与安全审核级别。API Key 归属各自的模型提供商，不在这里。
+ * 侧边栏收起状态、新对话默认使用的系统提示词、生成参数与安全审核级别。
+ * API Key 归属各自的模型提供商，不在这里。
  */
 type Settings = {
   locale: Locale
@@ -24,6 +28,8 @@ type Settings = {
   apiOptions: ApiOptions
   /** 新对话默认的安全审核级别；会话可单独覆盖 */
   safetyCheck: SafetyCheckLevel
+  /** 新对话默认的系统提示词；会话可单独覆盖，空字符串表示不发送 */
+  systemPrompt: string
 }
 
 const KEYS = {
@@ -36,6 +42,7 @@ const KEYS = {
   siderCollapsed: 'deepchat:sider-collapsed',
   apiOptions: 'deepchat:api-options',
   safetyCheck: 'deepchat:safety-check',
+  systemPrompt: 'deepchat:system-prompt',
 } as const
 
 const read = (key: string) => {
@@ -99,6 +106,9 @@ const initialTtsVoice = (): TtsVoice => (read(KEYS.ttsVoice) === 'tide' ? 'tide'
 const initialSafetyCheck = (): SafetyCheckLevel =>
   normalizeSafetyCheckLevel(read(KEYS.safetyCheck)) ?? 'off'
 
+/** 未保存过时使用内置提示词；保存为空字符串时保持空，表示不发送系统提示词 */
+const initialSystemPrompt = (): string => read(KEYS.systemPrompt) ?? BUILTIN_SYSTEM_PROMPT
+
 export const useSettings = create<Settings>(() => ({
   locale: initialLocale(),
   location: initialLocation(),
@@ -109,6 +119,7 @@ export const useSettings = create<Settings>(() => ({
   siderCollapsed: read(KEYS.siderCollapsed) === 'true',
   apiOptions: parseApiOptions(read(KEYS.apiOptions)),
   safetyCheck: initialSafetyCheck(),
+  systemPrompt: initialSystemPrompt(),
 }))
 
 export const setLocale = (locale: Locale) => {
@@ -157,4 +168,17 @@ export const setApiOptions = (apiOptions: ApiOptions) => {
 export const setSafetyCheck = (safetyCheck: SafetyCheckLevel) => {
   write(KEYS.safetyCheck, safetyCheck)
   useSettings.setState({ safetyCheck })
+}
+
+/** 新对话默认的系统提示词；已有会话的提示词与消息快照不受影响 */
+export const setSystemPrompt = (systemPrompt: string) => {
+  const value = systemPrompt.trim()
+  write(KEYS.systemPrompt, value)
+  useSettings.setState({ systemPrompt: value })
+}
+
+/** 还原内置提示词：删除本机保存的覆盖值 */
+export const resetSystemPrompt = () => {
+  write(KEYS.systemPrompt, null)
+  useSettings.setState({ systemPrompt: BUILTIN_SYSTEM_PROMPT })
 }

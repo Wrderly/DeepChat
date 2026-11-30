@@ -15,7 +15,8 @@ import styles from './ApiOptions.module.css'
 
 /**
  * 会话设置浮层：向上展开在触发的开关上方。
- * 未设置时展示设置页的默认值，改动后整组设置交给调用方保存，「恢复默认」回到跟随默认值。
+ * 生成参数与安全审核未设置时展示设置页的默认值，「恢复默认」只重置这两项；
+ * 系统提示词随会话保存，留空表示不发送。
  */
 export const ApiOptionsPanel = ({
   value,
@@ -32,9 +33,9 @@ export const ApiOptionsPanel = ({
   value: ApiOptions | undefined
   /** 保存整组生成参数，undefined 表示恢复跟随默认值 */
   onChange: (next: ApiOptions | undefined) => void
-  /** 当前会话的系统提示词，undefined 表示使用内置默认提示词 */
-  systemPrompt: string | undefined
-  /** 保存系统提示词，空字符串表示恢复内置默认提示词 */
+  /** 当前会话的系统提示词；空字符串表示不发送系统提示词 */
+  systemPrompt: string
+  /** 保存系统提示词；空字符串表示不发送系统提示词 */
   onSystemPromptChange: (next: string) => void
   /** 当前会话的安全审核级别，undefined 表示跟随设置页默认值 */
   safetyCheck: SafetyCheckLevel | undefined
@@ -58,10 +59,9 @@ export const ApiOptionsPanel = ({
   )
   useDismiss(open, [anchorRef, floatingRef], () => setOpen(false), { captureEscape: true })
   const drag = useDragDismiss({ direction: 'down', onDismiss: () => setOpen(false) })
-  const customized = value !== undefined || Boolean(systemPrompt) || safetyCheck !== undefined
+  const customized = value !== undefined || safetyCheck !== undefined
   const reset = () => {
     onChange(undefined)
-    onSystemPromptChange('')
     onSafetyCheckChange(undefined)
   }
   return (
@@ -102,6 +102,7 @@ export const ApiOptionsPanel = ({
                     aria-label={t('apiOptionsSystemPrompt')}
                     onChange={(event) => onSystemPromptChange(event.target.value)}
                   />
+                  <p className={styles.hint}>{t('apiOptionsSystemPromptEmptyHint')}</p>
                 </div>
                 <SafetyCheckField
                   value={safetyCheck}

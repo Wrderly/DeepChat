@@ -81,6 +81,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     (state) => sessionId !== null && Object.hasOwn(state.streaming, sessionId)
   )
   const thinking = useSettings((state) => state.thinking)
+  const globalSystemPrompt = useSettings((state) => state.systemPrompt)
   const importingHistory = useChatStore((state) => state.importingHistory)
   const isMobile = useIsMobile()
   const search = useSettings((state) => state.search)
@@ -111,10 +112,12 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   })
   // 新会话在发出第一条消息前还没有会话对象，设置先留在本地，发送时交给新会话
   const [draftOptions, setDraftOptions] = useState<ApiOptions | undefined>(undefined)
-  const [draftSystemPrompt, setDraftSystemPrompt] = useState<string | undefined>(undefined)
+  // null 表示还没编辑过，新会话的提示词跟随设置页的默认值
+  const [draftSystemPrompt, setDraftSystemPrompt] = useState<string | null>(null)
   const [draftSafetyCheck, setDraftSafetyCheck] = useState<SafetyCheckLevel | undefined>(undefined)
   const options = sessionId === null ? draftOptions : sessionOptions
-  const systemPrompt = sessionId === null ? draftSystemPrompt : sessionSystemPrompt
+  const systemPrompt =
+    sessionId === null ? (draftSystemPrompt ?? globalSystemPrompt) : (sessionSystemPrompt ?? '')
   const safetyCheck = sessionId === null ? draftSafetyCheck : sessionSafetyCheck
   const setOptions = (next: ApiOptions | undefined) => {
     if (sessionId === null) {
@@ -125,7 +128,8 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   }
   const setSystemPrompt = (next: string) => {
     if (sessionId === null) {
-      setDraftSystemPrompt(next.trim() ? next : undefined)
+      // 保留空字符串，表示新会话明确不发送系统提示词
+      setDraftSystemPrompt(next.trim())
       return
     }
     setSessionSystemPrompt(sessionId, next)
@@ -138,8 +142,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     setSessionSafetyCheck(sessionId, next)
   }
   const safetyCheckDisabled = active === null || !isDeepSeekEndpoint(active.provider)
-  const sessionCustomized =
-    options !== undefined || Boolean(systemPrompt) || safetyCheck !== undefined
+  const sessionCustomized = options !== undefined || safetyCheck !== undefined
   const optionsNote = sessionCustomized
     ? sessionId === null
       ? t('apiOptionsDraftNote')

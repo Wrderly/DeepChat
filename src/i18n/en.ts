@@ -188,8 +188,13 @@ export const en = {
   settingsLocaleZhCN: 'Simplified Chinese',
   settingsLocaleEnUS: 'English',
   settingDialogAsideModelOptionLabel: 'Model parameters',
+  settingsSystemPromptTitle: 'Default system prompt',
+  settingsSystemPromptDescription:
+    'Copied into each new chat. Clear it to send no system prompt; existing chats are unchanged.',
+  settingsSystemPromptPlaceholder: 'Leave empty to send no system prompt',
+  settingsSystemPromptRestoreBuiltin: 'Restore built-in',
   settingsApiOptionsDescription:
-    'Defaults for new chats. Adjust them per chat from the Chat settings entry below the message box; the system prompt lives there too.',
+    'Defaults for new chats. Adjust them per chat from the Chat settings entry below the message box.',
   safetyCheckTitle: 'Safety check',
   safetyCheckDescription:
     'The safety_check level sent in the request body. Only DeepSeek endpoints receive this field; custom providers do not.',
@@ -225,6 +230,7 @@ export const en = {
   apiOptionsStopSequencesPlaceholder: 'One per line',
   apiOptionsSystemPrompt: 'System prompt',
   apiOptionsSystemPromptPlaceholder: 'e.g. You are a meticulous code reviewer.',
+  apiOptionsSystemPromptEmptyHint: 'Leave empty to send no system prompt.',
   apiOptionsReset: 'Reset',
   apiOptionsCustomized: 'This chat uses its own settings.',
   apiOptionsFollowDefaults: 'This chat follows the default parameters from settings.',
@@ -322,7 +328,8 @@ export const en = {
   desktopSettingsShortcutLabel: 'Global shortcut',
   desktopSettingsShortcutDescription:
     'Bring DeepChat to the front from any app. Leave empty to disable.',
-  desktopSettingsShortcutUnavailable: 'This shortcut is invalid or already in use. Choose another one.',
+  desktopSettingsShortcutUnavailable:
+    'This shortcut is invalid or already in use. Choose another one.',
   desktopSettingsShortcutPlaceholder: 'e.g. CommandOrControl+Shift+Space',
   desktopSettingsOpenDataDir: 'Data folder',
   desktopSettingsOpenDataDirAction: 'Open',

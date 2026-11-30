@@ -20,14 +20,21 @@ import {
 } from '../../services/chat/backup.js'
 import { useChatStore } from '../../services/chat/store.js'
 import { regionCodes, getRegionName, provinces } from '../../services/location.js'
-import { isDesktop, type DesktopInfo, type DesktopSettings } from '../../services/platform/desktop.js'
+import {
+  isDesktop,
+  type DesktopInfo,
+  type DesktopSettings,
+} from '../../services/platform/desktop.js'
 import { shareFile } from '../../services/platform/shareFile.js'
 import {
+  BUILTIN_SYSTEM_PROMPT,
   isChineseBrowser,
+  resetSystemPrompt,
   setApiOptions,
   setLocale,
   setLocation,
   setSafetyCheck,
+  setSystemPrompt,
   setThemePreference,
   setTtsVoice,
   useSettings,
@@ -48,7 +55,7 @@ import styles from './Settings.module.css'
 
 /**
  * 设置弹窗：分「通用设置」（主题、语言、朗读音色、位置）、「模型服务」（提供商与模型）、
- * 「模型参数」（新对话的默认生成参数）与「数据管理」（导入、导出、删除）。
+ * 「模型参数」（新对话的默认系统提示词、生成参数与安全审核）与「数据管理」（导入、导出、删除）。
  * 桌面端为居中弹窗、左侧导航；移动端为底部弹层、导航横排在内容上方
  */
 export const SettingsDialog = () => {
@@ -180,13 +187,35 @@ const SettingsContent = ({
   )
 }
 
-/** 新对话默认使用的生成参数与安全审核级别；单个会话可以在输入框的参数浮层里覆盖 */
+/** 新对话默认使用的系统提示词、生成参数与安全审核；单个会话可以在输入框的参数浮层里覆盖 */
 const ModelSetting = () => {
   const t = useTranslate()
+  const systemPrompt = useSettings((state) => state.systemPrompt)
   const apiOptions = useSettings((state) => state.apiOptions)
   const safetyCheck = useSettings((state) => state.safetyCheck)
   return (
     <div className={apiStyles.group}>
+      <div className={apiStyles.groupHead}>
+        <div className={apiStyles.groupTitle}>{t('settingsSystemPromptTitle')}</div>
+        <p className={apiStyles.groupDescription}>{t('settingsSystemPromptDescription')}</p>
+      </div>
+      <div className={apiStyles.field}>
+        <div className={apiStyles.fieldHead}>
+          <span className={apiStyles.fieldLabel}>{t('apiOptionsSystemPrompt')}</span>
+          {systemPrompt !== BUILTIN_SYSTEM_PROMPT ? (
+            <button type="button" className={apiStyles.linkButton} onClick={resetSystemPrompt}>
+              {t('settingsSystemPromptRestoreBuiltin')}
+            </button>
+          ) : null}
+        </div>
+        <textarea
+          className={clsx(apiStyles.textarea, apiStyles.promptTextarea)}
+          value={systemPrompt}
+          placeholder={t('settingsSystemPromptPlaceholder')}
+          aria-label={t('settingsSystemPromptTitle')}
+          onChange={(event) => setSystemPrompt(event.target.value)}
+        />
+      </div>
       <div className={apiStyles.groupHead}>
         <div className={apiStyles.groupTitle}>{t('settingDialogAsideModelOptionLabel')}</div>
         <p className={apiStyles.groupDescription}>{t('settingsApiOptionsDescription')}</p>
@@ -446,7 +475,7 @@ const DesktopSection = () => {
         showToast(
           result.code === 'unsupported'
             ? t('desktopSettingsUpdatesUnsupported')
-            : (result.message ?? t('desktopSettingsCheckUpdatesFailed')),
+            : (result.message ?? t('desktopSettingsCheckUpdatesFailed'))
         )
       }
     } finally {
@@ -568,7 +597,12 @@ const DesktopSection = () => {
         }
         status={null}
         action={
-          <Button variant="outlined" size="s" disabled={checking} onClick={() => void checkUpdates()}>
+          <Button
+            variant="outlined"
+            size="s"
+            disabled={checking}
+            onClick={() => void checkUpdates()}
+          >
             {checking
               ? t('desktopSettingsCheckingUpdates')
               : info.updateMode === 'check-only'

@@ -191,7 +191,8 @@ export type ThinkingEffort =
 /** 安全审核固定开启，所有请求都走扩展模式；自定义提供商不发送这些私有字段。 */
 export type CreateMessageRequest = {
   model: string
-  system: string
+  /** 系统提示词；省略或空字符串时不发送该字段 */
+  system?: string
   messages: MessageParam[]
   thinking: { type: 'enabled' | 'disabled' }
   /** 思考强度；仅在开启深度思考时生效 */

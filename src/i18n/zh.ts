@@ -179,8 +179,13 @@ export const zh = {
   settingsLocaleZhCN: '简体中文',
   settingsLocaleEnUS: 'English',
   settingDialogAsideModelOptionLabel: '模型参数',
+  settingsSystemPromptTitle: '默认系统提示词',
+  settingsSystemPromptDescription:
+    '创建新会话时复制到会话的系统提示词；清空后新会话不发送系统提示词，已有会话不受影响。',
+  settingsSystemPromptPlaceholder: '留空表示不发送系统提示词',
+  settingsSystemPromptRestoreBuiltin: '还原内置提示词',
   settingsApiOptionsDescription:
-    '新对话默认使用的生成参数；在输入框底部的「会话设置」入口里可以按会话单独调整，系统提示词也只在该入口内设置。',
+    '新对话默认使用的生成参数；在输入框底部的「会话设置」入口里可以按会话单独调整。',
   safetyCheckTitle: '安全审核',
   safetyCheckDescription:
     '请求体里的 safety_check 级别，只对 DeepSeek 官方端点生效；自定义提供商不发送该字段。',
@@ -212,6 +217,7 @@ export const zh = {
   apiOptionsStopSequencesPlaceholder: '每行一条',
   apiOptionsSystemPrompt: '系统提示词',
   apiOptionsSystemPromptPlaceholder: '例如：你是一名严谨的代码审阅者',
+  apiOptionsSystemPromptEmptyHint: '留空表示不发送系统提示词。',
   apiOptionsReset: '恢复默认',
   apiOptionsCustomized: '当前会话已单独设置，仅对本会话生效。',
   apiOptionsFollowDefaults: '当前会话跟随设置页的默认参数。',
@@ -287,7 +293,8 @@ export const zh = {
   uploadImageOnly: '当前模型只支持图片附件。',
   settingDialogAsideDesktopOptionLabel: '桌面端',
   desktopSettingsCloseToTrayLabel: '关闭到托盘',
-  desktopSettingsCloseToTrayDescription: '关闭窗口时隐藏到系统托盘，只有托盘菜单的“退出”才会结束程序。',
+  desktopSettingsCloseToTrayDescription:
+    '关闭窗口时隐藏到系统托盘，只有托盘菜单的“退出”才会结束程序。',
   desktopSettingsNotificationsLabel: '系统通知',
   desktopSettingsNotificationsDescription: '窗口未聚焦时，在回复完成或失败后发送系统通知。',
   desktopNotificationReplyDone: '回复已完成',

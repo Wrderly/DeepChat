@@ -3,7 +3,13 @@ import { toSafetyCheckFields } from './safety.js'
 import { readMessageEvent } from './parseEvent.js'
 import { ApiError, FILES_BETA, readErrorResponse, request } from './client.js'
 import { readServerSentEvents } from './sse.js'
-import { isDeepSeekEndpoint, isPresetProvider, joinUrl, type ChatRequest, type ChatTarget } from './adapter.js'
+import {
+  isDeepSeekEndpoint,
+  isPresetProvider,
+  joinUrl,
+  type ChatRequest,
+  type ChatTarget,
+} from './adapter.js'
 import type { CreateMessageRequest, MessageParam, MessageStreamEvent } from './types.js'
 
 /** Anthropic 协议的 max_tokens 是必填项；DeepSeek 预设不传，沿用服务端默认 */
@@ -62,7 +68,8 @@ export async function* streamAnthropic(
     : mergeReminder(chatRequest.messages, chatRequest.system)
   const body: CreateMessageRequest = {
     model: chatRequest.model,
-    system,
+    // 空提示词不发送该字段，由服务端使用自己的默认行为
+    ...(system ? { system } : {}),
     messages,
     thinking: { type: chatRequest.thinking ? 'enabled' : 'disabled' },
     ...toRequestParams(chatRequest.options, chatRequest.thinking),
