@@ -7,9 +7,12 @@ build/
 !build/
 build/*
 !build/icon.png
+!build/icon.ico
 !build/tray.png
 !build/trayTemplate.png
 !build/entitlements.mac.plist
+!build/rcedit.exe
+!build/rcedit.LICENSE.txt
 .tools/
 .pnpm-store*/
 .cache/

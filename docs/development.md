@@ -1,7 +1,7 @@
 # 开发工作流
 
 > 更新时间：2026-11-30  
-> 适用版本：0.4.1  
+> 适用版本：0.4.2  
 > 配套文档：[桌面版交接文档](handover.md)、[桌面端实现方案](desktop.md)
 
 这份文档是日常开发的“怎么做”：环境、命令、调试、打包、发布和常见故障。架构和模块职责见 [handover.md](handover.md)。
@@ -83,7 +83,7 @@ pnpm install --frozen-lockfile --node-linker=hoisted
 可以提交：
 
 - `pnpm-lock.yaml`
-- `build/` 白名单文件：`icon.png`、`tray.png`、`trayTemplate.png`、`entitlements.mac.plist`
+- `build/` 白名单文件：`icon.png`、`icon.ico`、`rcedit.exe`、`rcedit.LICENSE.txt`、`tray.png`、`trayTemplate.png`、`entitlements.mac.plist`
 - `docs/` 下的文档
 
 ### 2.2 TypeScript 与 lint
@@ -270,6 +270,8 @@ pnpm desktop:pack
 
 输出 `release/win-unpacked/`，可直接运行 `DeepChat.exe`。适合检查图标、asar 内容、版本和启动错误。
 
+打包时 `afterPack` 钩子（`scripts/after-pack.cjs`）会用 `build/rcedit.exe` 给 `DeepChat.exe` 写入 `build/icon.ico` 和版本资源；这是安装版快捷方式图标与应用图标一致的关键。
+
 ### 6.2 生成安装包
 
 ```sh
@@ -287,7 +289,7 @@ pnpm desktop:dist
 - `release/DeepChat-<version>-win-x64-setup.exe.blockmap`
 - `release/latest.yml`
 
-当前 0.4.1 安装包约 117 MB，portable 约 117 MB，属于可接受范围。
+当前 0.4.2 安装包约 117 MB，portable 约 117 MB，属于可接受范围。
 
 `package-desktop.mjs` 会在打包期间隐藏 `package.json.dependencies`，结束后恢复。打包失败后务必检查：
 
@@ -302,7 +304,7 @@ git diff -- package.json
 安装到隔离目录（不会污染系统安装）：
 
 ```powershell
-$p = Start-Process -FilePath "release\DeepChat-0.4.1-win-x64-setup.exe" `
+$p = Start-Process -FilePath "release\DeepChat-0.4.2-win-x64-setup.exe" `
   -ArgumentList "/S", "/D=D:\Project\DeepSeekChat\DeepSeekChat\.cache\installed-deepchat" `
   -PassThru -Wait
 $p.ExitCode
@@ -313,7 +315,7 @@ $p.ExitCode
 便携版：
 
 ```powershell
-.\release\DeepChat-0.4.1-win-x64-portable.exe
+.\release\DeepChat-0.4.2-win-x64-portable.exe
 ```
 
 验证点：版本、托盘、设置、导出、关窗落盘。便携版数据在 exe 同级 `data/`，删除该目录等于清空本地数据。
@@ -323,7 +325,7 @@ $p.ExitCode
 需要两个版本：
 
 1. 安装旧版（例如 0.4.0）到隔离目录。
-2. 发布新版（例如 0.4.1），确认 GitHub `latest.yml` 指向新版。
+2. 发布新版（例如 0.4.2），确认 GitHub `latest.yml` 指向新版。
 3. 启动旧版，等待自动检查或点“检查更新”。
 4. 确认下载、`update-downloaded`、安装向导、重启后版本变化。
 
@@ -427,7 +429,7 @@ Release 必须包含：
 | `Set up job` 找不到 action | action SHA 写错 | 用 `git ls-remote` 核对 tag 对应 SHA |
 | `Install dependencies` 栈溢出 | pnpm 12 | 改 10.15.0 |
 | `Module not found` | isolated/hoisted 不一致 | 加 `--node-linker=hoisted` |
-| `winCodeSign` 符号链接失败 | Windows 权限 | `signAndEditExecutable:false` |
+| `winCodeSign` 符号链接失败 | Windows 权限 | `signAndEditExecutable:false`；exe 图标/版本资源由 `afterPack` + `build/rcedit.exe` 写入 |
 | electron-builder 找不到 `@types/katex` | pnpm collector + hoisted | `package-desktop.mjs` 打包期间隐藏 dependencies |
 | 缺 `GH_TOKEN` | 构建阶段尝试发布 | `--publish never`，发布交给 workflow |
 | Pages/Android 安装失败 | 两个工作流仍用 pnpm 12 | 统一 10.15 + hoisted |

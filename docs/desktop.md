@@ -1,7 +1,7 @@
 # 桌面端实现方案（Electron）
 
-> 当前版本：0.4.1（桌面版；0.4.0 为桌面首发，0.3.0 为相册选择器）
-> 现状基线：0.4.1 已发布；设计起点为 0.2.0 / main `1c61e73`，`pnpm dev` 端口 8090，产物 `dist/`
+> 当前版本：0.4.2（桌面版；0.4.0 为桌面首发，0.3.0 为相册选择器）  
+> 现状基线：0.4.2 为当前版本；0.4.1 已发布；设计起点为 0.2.0 / main `1c61e73`，`pnpm dev` 端口 8090，产物 `dist/`  
 > 配套文档：接手说明 [handover.md](handover.md)、日常工作流 [development.md](development.md)
 > 参考：Electron 安全清单、`protocol.handle` / `net.request` 文档、electron-builder 与 electron-updater
 
@@ -1332,13 +1332,13 @@ jobs:
             --title "DeepChat ${GITHUB_REF_NAME}" --generate-notes
 ```
 
-- 首次发布前先 `workflow_dispatch` 跑一次，确认 `-setup.exe`、`-portable.exe`、`latest.yml` 与 `.blockmap` 都齐；再打 `v0.4.1` 标签。
+- 首次发布前先 `workflow_dispatch` 跑一次，确认 `-setup.exe`、`-portable.exe`、`latest.yml` 与 `.blockmap` 都齐；再打 `v0.4.2` 标签。
 - tag 触发时 `desktop:dist` 产出安装包，随后 `gh release create` 上传；如果 Release 已存在，命令会失败，需删掉同名 Release 或改成 `gh release upload --clobber`。
 - macOS/Linux 暂不构建；等 Windows 首发稳定后，把 8.4 的 mac/linux target 拆成独立 matrix job，macOS 仍需 Developer ID + 公证。
 - `electron-builder` 的自动更新元数据 `latest.yml` 必须随 Release 一起上传，否则 `electron-updater` 找不到更新。
 - 版本号从 `package.json` 读；`desktop:dist` 固定追加 `--publish never`，发布动作交给 workflow 的 `gh`，避免构建阶段因缺少 `GH_TOKEN` 失败。
 - CI 用 pnpm 10 + hoisted 布局安装；`electron-builder.yml` 显式设置 `electronDist: node_modules/electron/dist`，不再让打包器重新下载 Electron。
-- `win.signAndEditExecutable: false` 绕过 `winCodeSign` 在 Windows 上创建 macOS 符号链接失败的问题；代价是 exe 保留 Electron 默认图标/版本元数据，后续可用 `rcedit` + `afterPack` 补回。
+- `win.signAndEditExecutable: false` 绕过 `winCodeSign` 在 Windows 上创建 macOS 符号链接失败的问题；exe 的图标/版本资源改由 `afterPack` 钩子（`scripts/after-pack.cjs`）调用仓库内的 `build/rcedit.exe` 写入，安装后的快捷方式不再显示 Electron 默认图标。
 - 桌面入口与渲染进程都已 bundle，打包期间 `scripts/package-desktop.mjs` 临时隐藏 `package.json.dependencies`，避开 electron-builder 的 pnpm 收集器在 hoisted 布局下找不到 `.pnpm/...` 的问题；结束（含失败）后恢复原文件。
 - 本机打 NSIS 时需把 `TEMP`/`TMP` 指到工作区内，否则 `makensis` 会报 `!tempfile: Unable to create temporary file!`；CI 的 `%TEMP%` 正常，无需设置。
 
@@ -1358,8 +1358,8 @@ Windows 首发产出两个资产：
 
 | 资产 | 形态 | 数据位置 | 自动更新 | 适用 |
 | --- | --- | --- | --- | --- |
-| `DeepChat-0.4.1-win-x64-setup.exe` | NSIS 安装包 | `%APPDATA%\DeepChat` | 支持 | 默认给群友 |
-| `DeepChat-0.4.1-win-x64-portable.exe` | 单文件便携版 | `<exe目录>\data` | 不支持，手动覆盖 exe | U 盘、免安装、整包迁移 |
+| `DeepChat-0.4.2-win-x64-setup.exe` | NSIS 安装包 | `%APPDATA%\DeepChat` | 支持 | 默认给群友 |
+| `DeepChat-0.4.2-win-x64-portable.exe` | 单文件便携版 | `<exe目录>\data` | 不支持，手动覆盖 exe | U 盘、免安装、整包迁移 |
 
 **NSIS 安装后**（per-user，默认路径；用户可在安装时改目录）：
 
@@ -1550,6 +1550,7 @@ portable 版是例外：`PORTABLE_EXECUTABLE_DIR` 存在时，`userData` 是 `<e
 - **配套 CI 回归已修复**：`pages.yml` 与 `android.yml` 原先固定 pnpm 12.6.0，和桌面链路的 pnpm 10 + hoisted 布局不一致，`Install dependencies` 失败。统一为 pnpm 10.15.0 + `--node-linker=hoisted` 后，Pages run `46293131107` 与 Android run `46293130905` 均成功。
 - **v0.4.0 已发布**：[Release](https://github.com/Wrderly/DeepChat/releases/tag/v0.4.0) 已上传 `DeepChat-0.4.0-win-x64-setup.exe`、`-portable.exe`、`.blockmap`、`latest.yml` 与 `deepchat-v0.4.0.apk`；tag 触发的 Windows run `46293882796`、Android run `46293882781` 均成功；后续 0.4.1 已用于自动更新实测。
 - **v0.4.1 已发布**：[Release](https://github.com/Wrderly/DeepChat/releases/tag/v0.4.1) 新增系统通知（回复完成/失败、点击定位会话、设置可关闭），修正便携版设置能力与检查新版本，并修复打包失败时 `package.json` 未恢复的问题。Windows run `46299498012` 成功；0.4.0→0.4.1 自动更新已实测下载、安装向导和重启后版本升级。当前测试环境 `Notification.isSupported()` 为 false，真实系统 toast 仍需在普通 Windows 桌面上确认。启动最小化、日志目录、主进程菜单/托盘 i18n 放入 P4。
+- **v0.4.2 修复安装版图标**：`afterPack`（`scripts/after-pack.cjs`）用 `build/rcedit.exe` 给 `DeepChat.exe` 写入 `build/icon.ico` 与版本资源；`signAndEditExecutable` 保持 false，不再触发 winCodeSign。本机 `desktop:dist` 产出的 setup/portable/解包 exe 图标均为蓝底气泡，版本资源为 0.4.2。
 
 > 测试环境说明：从 DSH 的 workspace-write 沙箱终端启动 Electron 时，子进程继承受限令牌，系统保存对话框会拒绝写 `C:\Users\PC\Downloads`（管理员 pwsh 不受此限制）。这是沙箱行为，不是应用缺陷；正常从 Explorer 启动或保存到工作区目录即可。
 
@@ -1647,4 +1648,4 @@ portable 版是例外：`PORTABLE_EXECUTABLE_DIR` 存在时，`userData` 是 `<e
 | 响应合批 | 16 ms 或 64 KB |
 | 退出 flush 超时 | 3 s |
 | 日志轮转 | 2 MB × 3 |
-| 应用目标版本 | 0.4.1 |
+| 应用目标版本 | 0.4.2 |

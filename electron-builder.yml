@@ -19,6 +19,7 @@ extraResources:
 asar: true
 compression: maximum
 npmRebuild: false
+afterPack: scripts/after-pack.cjs
 publish:
   provider: github
   owner: Wrderly
@@ -29,8 +30,10 @@ win:
       arch: [x64]
     - target: portable
       arch: [x64]
-  icon: build/icon.png
-  # 未购买代码签名证书；同时绕过 winCodeSign 解压（其 macOS dylib 符号链接需要管理员权限）。
+  icon: build/icon.ico
+  # 未购买代码签名证书。exe 的图标/版本资源由 afterPack 钩子用 build/rcedit.exe 写入；
+  # 不开 signAndEditExecutable，避免 electron-builder 下载 winCodeSign（其 macOS 符号链接
+  # 在 Windows 上解压会因缺少权限失败）。
   signAndEditExecutable: false
   verifyUpdateCodeSignature: false
 nsis:
@@ -40,6 +43,8 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: DeepChat
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
   artifactName: ${productName}-${version}-win-${arch}-setup.${ext}
 portable:
   artifactName: ${productName}-${version}-win-${arch}-portable.${ext}
