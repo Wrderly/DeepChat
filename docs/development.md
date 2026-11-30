@@ -19,7 +19,7 @@
 
 可选：
 
-- Android：JDK 21、Android SDK Platform 36、Build Tools 36.0.0。
+- Android：构建验证以 CI 为准（[android.yml](../.github/workflows/android.yml)，见 §3.3、§7.3）。只有需要在本机复现 CI 失败时，才装 JDK 21、Android SDK Platform 36、Build Tools 36.0.0 并配置 `ANDROID_HOME`。
 - 本机安装包测试：Windows 桌面会话（不是纯无头会话），用于托盘/通知/安装器。
 
 ### 1.2 首次安装
@@ -59,6 +59,7 @@ pnpm install --frozen-lockfile --node-linker=hoisted
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
 | `thread '<unknown>' ... overflowed its stack` | pnpm 12 在 Windows 安装大量包时栈溢出 | 改用 pnpm 10.15.0 |
+| `ENOENT ... rename 'release\win-unpacked\electron.exe' -> 'DeepChat.exe'`，且 `node_modules/electron/dist` 为空 | pnpm 12 不读 `package.json` 的 `pnpm.onlyBuiltDependencies`，安装时跳过了 Electron 的 postinstall | `node node_modules/electron/install.js`（可先设 `ELECTRON_CACHE` 用本地缓存）后重新 `pnpm desktop:pack` |
 | `ERR_PNPM_PACKAGE_MANAGER_REMOVE_MODULES_DIR` | 旧 `node_modules/.pnpm` 被占用或 ACL 异常 | 关闭占用进程；把 `node_modules` 改名备份后重装，不要直接删到一半 |
 | `Module not found` 大量出现 | `node_modules` 被不完整安装破坏 | 用 pnpm 10 + hoisted 重装；参考 `node_modules.broken/` 的处理方式 |
 | Electron 启动即崩 | 缺少 Electron 二进制，或 `%APPDATA%` 不可写 | 执行 `node node_modules/electron/install.js`；开发态设置 `DEEPCHAT_USER_DATA_DIR` |
@@ -149,17 +150,21 @@ pnpm desktop:start
 
 ### 3.3 Android
 
+Android 的构建验证**以 CI 为准**：[`android.yml`](../.github/workflows/android.yml) 在推送 `main`、打 `v*` tag 或手动 dispatch 时，于 `ubuntu-latest` 上安装 JDK 21、SDK Platform 36、Build Tools 36.0.0，执行 `pnpm build` → `cap sync android` → `./gradlew assembleRelease`，上传 `deepchat-v<version>.apk`。
+
+本机只做快速检查，能发现资源路径、插件注册、Capacitor 配置类问题：
+
 ```sh
 pnpm build
 pnpm android:sync
-cd android
-./gradlew assembleRelease
 ```
 
-- `android:sync` 把 `dist/` 同步进 Capacitor 工程。
+- 本机没有 JDK 21 + SDK 36 时不要跑 `./gradlew assembleRelease`：Gradle 会卡在下载发行版或在配置阶段报找不到 SDK。
+- 推送后到 Actions 确认 `Android APK` 工作流通过，才算 Android 端验证完成；CI 失败时再按 §1.1 装齐本机工具链复现。
 - 本地无签名配置时，Gradle 会用 debug 签名；只能自测，不能覆盖正式包。
 - 正式签名材料只放在 GitHub Secrets，不要提交 `android/app/*.jks` 或 `android/keystore.properties`。
 - `versionCode` 由 `package.json` 的 semver 推导；发版前先改 `version`。
+- `cap sync` 会重写 `android/capacitor.settings.gradle`（Capacitor 插件路径），这是生成物；与当前改动无关时不要提交，用 `git checkout -- android/capacitor.settings.gradle` 还原。
 
 ## 4. 质量门禁
 
@@ -180,6 +185,12 @@ pnpm desktop:pack
 ```
 
 涉及窗口/托盘/通知/更新的改动，必须实际启动 Electron 验证。当前没有自动化测试框架；不要假设 `type`+`lint` 覆盖了运行时行为。
+
+三端的验证口径：
+
+- **Web**：`pnpm type`、`pnpm lint`、`pnpm build`。
+- **桌面**：`pnpm type:desktop`、`pnpm desktop:build`；涉及打包/依赖时加 `pnpm desktop:pack`。注意 [`desktop.yml`](../.github/workflows/desktop.yml) 只在打 tag 或手动 dispatch 时运行，推送 `main` 不会验证安装包；想在不发版的情况下让 CI 验证桌面打包，用 `workflow_dispatch` 手动跑一次。
+- **Android**：本机跑 `pnpm android:sync` 即可；APK 构建由 [`android.yml`](../.github/workflows/android.yml) 在每次推送 `main` 时完成，推送后确认该工作流通过（见 §3.3）。
 
 ### 4.1 手动回归矩阵（桌面）
 
@@ -243,6 +254,7 @@ pnpm desktop:start
 | 安装版更新下载 `EPERM ... deepchat-updater\pending` | 把 `LOCALAPPDATA`/`APPDATA`/`TEMP` 指到工作区内再启动 |
 | 保存对话框拒绝写 `Downloads` | 保存到工作区；这是沙箱令牌限制 |
 | NSIS 报 `!tempfile: Unable to create temporary file!` | 把 `TEMP`/`TMP` 指到工作区内 |
+| `git push` 报 `Access to the path '\\.\pipe\LOCAL\dotnet_…' is denied` | 沙箱不允许 git 子进程使用命名管道；用 `danger-full-access` 重试，不是 SSH/remote 配置问题 |
 
 ### 5.4 通知
 
@@ -335,6 +347,7 @@ $env:TMP = "$PWD\.cache\tmp"
 - [ ] `docs/desktop.md` 的进度块、资产名、限制说明已更新。
 - [ ] `pnpm type`、`type:desktop`、`lint`、`build`、`desktop:build` 全绿。
 - [ ] `pnpm desktop:pack` 能启动；必要时本机安装一次。
+- [ ] 推送后 `Android APK` 工作流通过；必要时手动 dispatch 桌面打包工作流（Android/桌面安装包的构建验证以 CI 为准）。
 - [ ] 上一版本的自动更新路径已实测，或明确记录未测原因。
 - [ ] 工作区没有不该提交的密钥、安装包、日志。
 
@@ -356,9 +369,15 @@ git push origin v0.4.2
 
 推送 tag 后：
 
-- [`desktop.yml`](../.github/workflows/desktop.yml) 构建 Windows 安装包并上传 artifact；tag 时用 `gh release create/upload` 附加资产。
-- [`android.yml`](../.github/workflows/android.yml) 构建 APK；tag 时附加 APK。
-- [`pages.yml`](../.github/workflows/pages.yml) 在 `main` 推送时部署网页版。
+- [`desktop.yml`](../.github/workflows/desktop.yml)（`Build Windows desktop`）构建 Windows 安装包并上传 artifact；tag 时用 `gh release create/upload` 附加资产。
+- [`android.yml`](../.github/workflows/android.yml)（`Android APK`）构建 APK；tag 时附加 APK。
+- [`pages.yml`](../.github/workflows/pages.yml)（`Deploy GitHub Pages`）在 `main` 推送时部署网页版。
+
+触发范围不同，别把“推送了 main”当成三端都验证过：
+
+- `pages.yml`、`android.yml` 在推送 `main` 时就会运行；其中 Android APK 构建成功即 Android 端验证通过。
+- `desktop.yml` 只在 `v*` tag 或手动 `workflow_dispatch` 时运行。不发版但想验证桌面打包，到 Actions 手动触发一次。
+- 三个工作流都固定 pnpm 10.15.0 + hoisted + Node 24，本地命令要与之对齐。
 
 检查：
 
