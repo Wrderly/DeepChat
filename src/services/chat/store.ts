@@ -35,6 +35,8 @@ import {
   clearSentDraft,
   getDraft,
   prepareDraftMessage,
+  seedDraft,
+  type SeededAttachment,
 } from './drafts.js'
 import { createLatestReminder } from './latestReminder.js'
 import {
@@ -925,10 +927,34 @@ export const editReplyText = (sessionId: string, messageId: string, text: string
 }
 
 /**
- * 从指定消息分支出新会话：复制可见路径到这条消息，提问连同它这一轮的回答一起带走，
- * 打开新会话即可接着聊。新会话沿用原会话的标题与设置，消息重新分配 id 并重建线性分支关系。
+ * 分支草稿的附件：读取本地原件重建 File，沿用原附件的 id 与 serverId；
+ * 原件已缺失（如导入的文档附件只有元数据）时跳过，不会进入新会话的草稿。
  */
-export const branchSession = (sessionId: string, messageId: string): string | null => {
+const loadBranchAttachments = async (question: UserMessage): Promise<SeededAttachment[]> => {
+  const attachments: SeededAttachment[] = []
+  for (const file of question.files) {
+    const blob = await db.loadFile(file.id).catch(() => undefined)
+    if (!blob) {
+      continue
+    }
+    attachments.push({
+      id: file.id,
+      file: new File([blob], file.name, { type: blob.type || file.mimeType }),
+      isImage: file.isImage,
+      serverId: file.serverId,
+    })
+  }
+  return attachments
+}
+
+/**
+ * 从指定消息分支出新会话：提问消息分支到它之前，提问原文与附件带进新会话的输入框；
+ * 回答消息分支到该回答为止。新会话沿用原会话的标题与全部设置，消息重新分配 id 并重建线性分支关系。
+ */
+export const branchSession = async (
+  sessionId: string,
+  messageId: string
+): Promise<string | null> => {
   if (get().importingHistory || deletingSessions.has(sessionId) || getStreamController(sessionId)) {
     return null
   }
@@ -941,9 +967,15 @@ export const branchSession = (sessionId: string, messageId: string): string | nu
   if (index < 0) {
     return null
   }
-  const end =
-    path[index].role === 'user' && path[index + 1]?.role === 'assistant' ? index + 1 : index
-  const source = path.slice(0, end + 1)
+  const clicked = path[index]
+  const question = clicked.role === 'user' ? clicked : null
+  const source = path.slice(0, question ? index : index + 1)
+  // 先读取提问附件再建会话，避免新会话已经可以发送时草稿里的附件还没就位。
+  const attachments = question ? await loadBranchAttachments(question) : []
+  // 读取原件期间会话可能已被删除或开始生成，放弃这次分支。
+  if (get().importingHistory || deletingSessions.has(sessionId) || getStreamController(sessionId)) {
+    return null
+  }
   const ids = source.map(() => createId())
   const messages: Message[] = source.map((message, position) => {
     const id = ids[position]
@@ -964,6 +996,14 @@ export const branchSession = (sessionId: string, messageId: string): string | nu
     ...(session.options ? { options: session.options } : {}),
     ...(session.safetyCheck ? { safetyCheck: session.safetyCheck } : {}),
     ...(session.systemPrompt ? { systemPrompt: session.systemPrompt } : {}),
+    ...(session.model ? { model: session.model } : {}),
+  }
+  if (question) {
+    const resolved = resolveModel(sessionModelRef(session))
+    seedDraft(branch.id, question.content, attachments, {
+      apiKey: resolved?.provider.apiKey ?? '',
+      filesApi: isDeepSeekProvider(resolved?.provider),
+    })
   }
   touchSession(branch.id)
   set((state) => ({

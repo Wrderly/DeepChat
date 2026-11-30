@@ -4,6 +4,7 @@ import { createId } from '../../utils/id.js'
 import {
   cancelUpload,
   isImage,
+  markUploadDone,
   markUploadInline,
   resolveMimeType,
   uploadAttachment,
@@ -18,6 +19,9 @@ export type DraftAttachment = {
   file: File
   isImage: boolean
 }
+
+/** 分支会话带过来的附件：沿用原附件的 id、原件与 serverId。 */
+export type SeededAttachment = DraftAttachment & { serverId: string | null }
 
 type Draft = { text: string; attachments: DraftAttachment[] }
 
@@ -101,6 +105,30 @@ export const retryDraftAttachment = (
   const attachment = getDraft(sessionId).attachments.find((item) => item.id === attachmentId)
   if (attachment) {
     upload(attachment, apiKey)
+  }
+}
+
+/**
+ * 分支会话的初始草稿：把一条提问的原文与附件直接放进输入框。
+ * 附件沿用原 id 与 serverId：已有 serverId 的直接标记完成；其余按提供商补传或内联，
+ * 规则与选择附件时一致（非 Files API 提供商只能内联图片）。
+ */
+export const seedDraft = (
+  sessionId: string,
+  text: string,
+  attachments: SeededAttachment[],
+  target: { apiKey: string; filesApi: boolean }
+) => {
+  const kept = target.filesApi ? attachments : attachments.filter((item) => item.isImage)
+  updateDraft(sessionId, (draft) => ({ ...draft, text, attachments: kept }))
+  for (const attachment of kept) {
+    if (attachment.serverId) {
+      markUploadDone(attachment.id, attachment.serverId)
+    } else if (target.filesApi) {
+      upload(attachment, target.apiKey)
+    } else {
+      markUploadInline(attachment.id)
+    }
   }
 }
 

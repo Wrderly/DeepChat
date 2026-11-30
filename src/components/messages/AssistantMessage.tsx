@@ -128,7 +128,7 @@ export const AssistantMessage = memo(function AssistantMessage({
       key: 'branch',
       label: t('branchToNewChat'),
       icon: <IconBranchOutline16 />,
-      onSelect: () => branchSession(sessionId, message.id),
+      onSelect: () => void branchSession(sessionId, message.id),
     },
   ]
   const editor = editing ? (

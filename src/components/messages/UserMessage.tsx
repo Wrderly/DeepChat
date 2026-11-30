@@ -146,7 +146,7 @@ export const UserMessage = memo(function UserMessage({
                 tooltip={t('branchToNewChat')}
                 tooltipPlacement="bottom"
                 disabled={busy}
-                onClick={() => branchSession(sessionId, message.id)}
+                onClick={() => void branchSession(sessionId, message.id)}
               />
             </div>
             <BranchSwitcher versions={versions} disabled={busy} onSelect={onSelectVersion} />

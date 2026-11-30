@@ -51,7 +51,7 @@ pnpm desktop:dist
 
 ## Features
 
-- **Chats**: create chats, auto-title them from the first question, rename and delete; switch between message branches; branch a new chat from any message, carrying that question and answer along.
+- **Chats**: create chats, auto-title them from the first question, rename and delete; switch between message branches; branch a new chat from a question (the branch starts before it and keeps the question in the composer) or from an answer (the branch keeps that round).
 - **Message editing**: edit a question in place, or edit the assistant's thinking and answer, with changes written into the context immediately. Question, thinking and answer editors have distinct looks and share the same Cancel / Save actions.
 - **Model providers**: pick the model for each chat from the composer; add any number of Anthropic- or OpenAI-compatible providers with their own name, API base URL, path, key, extra headers / body and model list. The built-in DeepSeek provider is always present and cannot be deleted, and can fetch its model list from the service.
 - **Conversation**: streaming replies, deep thinking, smart search, link reading with source citations; stop a reply at any time and continue it when eligible. Deep thinking follows the selected model's capabilities; smart search, link reading, speech and read-aloud are provided by the built-in DeepSeek provider.

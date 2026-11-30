@@ -222,6 +222,11 @@ export const markUploadInline = (id: string) => {
   setTask(id, { status: 'done', serverId: '' })
 }
 
+/** 已有 serverId 的附件（如分支带过来的提问）：直接标记完成，避免再次上传。 */
+export const markUploadDone = (id: string, serverId: string) => {
+  setTask(id, { status: 'done', serverId })
+}
+
 /** 检查旧图片的 file_id。超限返回 null 以触发补传，无法读取原件时保留原 ID。 */
 export const checkImageFileIds = async (files: FileAttachment[], signal: AbortSignal) => {
   const checked = new Map<string, string | null>()
