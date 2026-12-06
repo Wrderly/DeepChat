@@ -2,6 +2,7 @@ import { ApiError, readErrorResponse, request } from './client.js'
 import { joinUrl, type ChatRequest, type ChatTarget } from './adapter.js'
 import { toOpenAIBody, type OpenAIChunk } from './convert.js'
 import { readServerSentEvents } from './sse.js'
+import { toOpenAITools } from './tools.js'
 import type { MessageStreamEvent, MessageUsage, StopReason } from './types.js'
 
 const mapFinishReason = (reason: string | null | undefined): StopReason => {
@@ -46,7 +47,12 @@ export async function* streamOpenAI(
   chatRequest: ChatRequest,
   signal: AbortSignal
 ): AsyncGenerator<MessageStreamEvent> {
-  const body = toOpenAIBody(chatRequest, chatRequest.model, target.provider.extraBody)
+  const body = toOpenAIBody(
+    chatRequest,
+    chatRequest.model,
+    target.provider.extraBody,
+    chatRequest.clientTools ? toOpenAITools() : undefined
+  )
   const url = joinUrl(target.provider.baseUrl, target.provider.apiPath)
   const headers: Record<string, string> = {
     ...(target.apiKey ? { Authorization: `Bearer ${target.apiKey}` } : {}),
@@ -80,6 +86,8 @@ export async function* streamOpenAI(
   let textIndex = -1
   let stopReason: StopReason = 'end_turn'
   let usage: MessageUsage | undefined
+  /** 流式工具调用按 OpenAI 的 index 聚合；name 与 arguments 可能分片到达 */
+  const toolCalls = new Map<number, { id: string; name: string; args: string }>()
 
   for await (const { data } of readServerSentEvents(response.body, signal)) {
     if (data === '[DONE]') {
@@ -141,6 +149,20 @@ export async function* streamOpenAI(
         delta: { type: 'text_delta', text },
       }
     }
+    for (const call of choice.delta?.tool_calls ?? []) {
+      const index = call.index ?? 0
+      const current = toolCalls.get(index) ?? { id: '', name: '', args: '' }
+      if (call.id) {
+        current.id = call.id
+      }
+      if (call.function?.name) {
+        current.name ||= call.function.name
+      }
+      if (call.function?.arguments) {
+        current.args += call.function.arguments
+      }
+      toolCalls.set(index, current)
+    }
     if (choice.finish_reason) {
       stopReason = mapFinishReason(choice.finish_reason)
     }
@@ -154,6 +176,33 @@ export async function* streamOpenAI(
   }
   if (textIndex >= 0) {
     yield { type: 'content_block_stop', index: textIndex }
+  }
+  if (toolCalls.size > 0) {
+    // 工具调用在流结束后一次性下发：参数已完整，客户端可以立即执行。
+    stopReason = 'tool_use'
+    for (const call of [...toolCalls.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([, call]) => call)) {
+      const blockIndex = nextIndex++
+      yield {
+        type: 'content_block_start',
+        index: blockIndex,
+        content_block: {
+          type: 'tool_use',
+          id: call.id || `tool_${blockIndex}`,
+          name: call.name,
+          input: {},
+        },
+      }
+      if (call.args) {
+        yield {
+          type: 'content_block_delta',
+          index: blockIndex,
+          delta: { type: 'input_json_delta', partial_json: call.args },
+        }
+      }
+      yield { type: 'content_block_stop', index: blockIndex }
+    }
   }
   yield {
     type: 'message_delta',

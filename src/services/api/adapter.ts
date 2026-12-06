@@ -9,8 +9,10 @@ export type ChatRequest = {
   system: string
   messages: MessageParam[]
   thinking: boolean
-  /** 是否开启联网搜索；仅 DeepSeek 预设支持 */
+  /** 是否开启联网搜索；内置 DeepSeek 用服务端工具，自定义提供商交给客户端工具循环 */
   search: boolean
+  /** 是否向自定义提供商声明 web_search / read_url 工具；内置 DeepSeek 不使用 */
+  clientTools?: boolean
   options: ApiOptions
   /** 安全审核级别；仅 DeepSeek 端点生效，'off' 不发送该字段 */
   safetyCheck: SafetyCheckLevel

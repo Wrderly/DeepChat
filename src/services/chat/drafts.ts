@@ -4,6 +4,8 @@ import { createId } from '../../utils/id.js'
 import {
   cancelUpload,
   isImage,
+  isPdf,
+  MAX_INLINE_DOCUMENT_SIZE_MB,
   markUploadDone,
   markUploadInline,
   resolveMimeType,
@@ -63,12 +65,13 @@ const upload = (attachment: DraftAttachment, apiKey: string) => {
 
 /**
  * 整批校验通过后才加入草稿。
- * filesApi 为 false 时不走 Files API：只有图片能内联，直接标记就绪。
+ * filesApi 为 false 时不走 Files API：图片始终可内联；documents 为 true 时额外允许 PDF。
+ * vision 为 false 时拒绝图片，避免发给不支持视觉的模型。
  */
 export const addDraftFiles = (
   sessionId: string | null,
   files: File[],
-  target: { apiKey: string; filesApi: boolean }
+  target: { apiKey: string; filesApi: boolean; documents?: boolean; vision?: boolean }
 ): TranslationMessage | null => {
   if (files.length === 0) {
     return null
@@ -84,9 +87,24 @@ export const addDraftFiles = (
       isImage: isImage(resolveMimeType(file)),
     })
   )
+  if (target.vision === false && added.some((attachment) => attachment.isImage)) {
+    return { key: 'uploadVisionUnsupported' }
+  }
   if (!target.filesApi) {
-    if (added.some((attachment) => !attachment.isImage)) {
-      return { key: 'uploadImageOnly' }
+    const supported = (attachment: DraftAttachment) =>
+      attachment.isImage ||
+      (Boolean(target.documents) &&
+        isPdf(attachment.file.name, resolveMimeType(attachment.file)))
+    if (added.some((attachment) => !supported(attachment))) {
+      return { key: 'uploadDocumentUnsupported' }
+    }
+    const oversized = added.find(
+      (attachment) =>
+        !attachment.isImage &&
+        attachment.file.size > MAX_INLINE_DOCUMENT_SIZE_MB * 1024 * 1024
+    )
+    if (oversized) {
+      return { key: 'uploadMaxMBSize', params: { size: MAX_INLINE_DOCUMENT_SIZE_MB } }
     }
     updateDraft(sessionId, (draft) => ({ ...draft, attachments: [...draft.attachments, ...added] }))
     added.forEach((attachment) => markUploadInline(attachment.id))
@@ -111,15 +129,21 @@ export const retryDraftAttachment = (
 /**
  * 分支会话的初始草稿：把一条提问的原文与附件直接放进输入框。
  * 附件沿用原 id 与 serverId：已有 serverId 的直接标记完成；其余按提供商补传或内联，
- * 规则与选择附件时一致（非 Files API 提供商只能内联图片）。
+ * 规则与选择附件时一致（非 Files API 提供商只能内联图片；声明文档能力且为 Anthropic 协议时还允许 PDF）。
  */
 export const seedDraft = (
   sessionId: string,
   text: string,
   attachments: SeededAttachment[],
-  target: { apiKey: string; filesApi: boolean }
+  target: { apiKey: string; filesApi: boolean; documents?: boolean }
 ) => {
-  const kept = target.filesApi ? attachments : attachments.filter((item) => item.isImage)
+  const kept = target.filesApi
+    ? attachments
+    : attachments.filter(
+        (item) =>
+          item.isImage ||
+          (Boolean(target.documents) && isPdf(item.file.name, resolveMimeType(item.file)))
+      )
   updateDraft(sessionId, (draft) => ({ ...draft, text, attachments: kept }))
   for (const attachment of kept) {
     if (attachment.serverId) {

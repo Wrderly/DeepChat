@@ -119,6 +119,17 @@ export type ServerToolBlock =
 /** 用于识别客户端工具调用的内容块类型 */
 export type ToolUseBlock = { type: 'tool_use'; id: string; name: string; input: unknown }
 
+/** 回传给模型的客户端工具调用；input 为解析后的参数对象 */
+export type ToolUseBlockParam = ToolUseBlock
+
+/** 客户端工具结果：作为 user 消息块回传，与对应 tool_use 的 id 配对 */
+export type ToolResultBlockParam = {
+  type: 'tool_result'
+  tool_use_id: string
+  content: string
+  is_error?: boolean
+}
+
 // ---------- 请求 ----------
 
 export type TextBlockParam = { type: 'text'; text: string }
@@ -154,12 +165,16 @@ export type AssistantBlockParam =
   | ServerToolUseBlockParam
   | WebSearchToolResultBlockParam
   | WebFetchToolResultBlockParam
+  | ToolUseBlockParam
 
 /** 末尾 assistant 自动触发继续生成，无需 prefix 字段 */
 export type MessageParam =
   /** Chat Engine 扩展角色，位于对应 user 前；需服务端支持 latest_reminder。 */
   | { role: 'latest_reminder'; content: string }
-  | { role: 'user'; content: string | (FileBlockParam | TextBlockParam)[] }
+  | {
+      role: 'user'
+      content: string | (FileBlockParam | TextBlockParam | ToolResultBlockParam)[]
+    }
   | { role: 'assistant'; content: AssistantBlockParam[] }
 
 /** 开启联网搜索与边想边搜 */
@@ -173,6 +188,20 @@ export type DeepseekReadUrlTool = {
   type: 'deepseek_read_url'
   name: 'deepseek_read_url'
 }
+
+/** 标准 Anthropic 客户端工具声明：模型返回 tool_use，由客户端执行后回传 tool_result */
+export type AnthropicTool = {
+  name: string
+  description: string
+  input_schema: {
+    type: 'object'
+    properties?: Record<string, unknown>
+    required?: string[]
+  }
+}
+
+/** 请求体可声明的工具：DeepSeek 服务端工具或客户端工具 */
+export type ToolDefinition = DeepseekWebSearchTool | DeepseekReadUrlTool | AnthropicTool
 
 /**
  * 思考强度（output_config.effort）：minimal 按 low、medium 与 xhigh 按 high、ultra 按 max 处理，
@@ -194,7 +223,7 @@ export type CreateMessageRequest = {
   /** 系统提示词；省略或空字符串时不发送该字段 */
   system?: string
   messages: MessageParam[]
-  thinking: { type: 'enabled' | 'disabled' }
+  thinking?: { type: 'enabled' | 'disabled'; budget_tokens?: number }
   /** 思考强度；仅在开启深度思考时生效 */
   output_config?: { effort: ThinkingEffort }
   /** 采样温度，0–2；思考模式下服务端固定为 1 */
@@ -205,8 +234,8 @@ export type CreateMessageRequest = {
   max_tokens?: number
   /** 命中任一条即停止生成，最多 16 条，每条不超过 512 字节 */
   stop_sequences?: string[]
-  /** DeepSeek 扩展：联网搜索与链接读取工具 */
-  tools?: (DeepseekWebSearchTool | DeepseekReadUrlTool)[]
+  /** 联网工具：DeepSeek 预设用服务端工具，自定义提供商声明客户端工具 */
+  tools?: ToolDefinition[]
   /** DeepSeek 扩展：安全审核级别；low 与不传等价，显式携带只是为了出现在请求体里 */
   safety_check?: { level: 'low' | 'high' }
   /** DeepSeek 扩展：由服务端生成会话标题 */

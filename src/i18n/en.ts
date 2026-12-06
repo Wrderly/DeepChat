@@ -160,6 +160,10 @@ export const en = {
   thinkingUnsupportedTooltip: 'This model does not support thinking',
   thinkingSwitch: 'DeepThink',
   deactivatedSearchTooltip: 'Search the web when necessary',
+  clientSearchTooltip:
+    'Let the model search and read web pages (uses DeepSeek Search; may incur charges)',
+  toolsUnsupportedTooltip:
+    'The model does not declare tool support. Enable “Tools” in the model service settings.',
   search: 'Search',
   uploadFile: 'Upload files',
   uploadAttachments: 'Add attachments',
@@ -326,13 +330,23 @@ export const en = {
   modelPickerEmpty: 'No models available yet',
   modelPickerDefault: 'Default model',
   capabilityThinking: 'Thinking',
+  capabilityTools: 'Tools',
   capabilityVision: 'Images',
   capabilityDocument: 'Documents',
   capabilityPrefill: 'Continuation',
+  providerAnthropicCompat: 'Anthropic extensions',
+  providerAnthropicCompatStandard: 'Standard Anthropic (omit extension fields)',
+  providerAnthropicCompatDeepseek: 'DeepSeek-compatible (send thinking/output_config)',
+  providerAnthropicCompatHint:
+    'Choose Standard for the official Anthropic API or strict gateways; choose DeepSeek-compatible only when the service explicitly accepts those fields.',
   replyModelUnavailable:
     'The selected model is unavailable. Please check the provider and model in settings.',
   replyApiKeyMissing: 'Add an API key for the current provider first.',
   uploadImageOnly: 'The current model only supports image attachments.',
+  uploadVisionUnsupported:
+    'The current model does not declare image support; switch to a vision-capable model or remove the images.',
+  uploadDocumentUnsupported:
+    'The current model does not support this attachment format; use PDF and enable “Documents” for the model.',
   settingDialogAsideDesktopOptionLabel: 'Desktop',
   desktopSettingsCloseToTrayLabel: 'Close to tray',
   desktopSettingsCloseToTrayDescription:

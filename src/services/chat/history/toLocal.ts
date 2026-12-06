@@ -13,8 +13,16 @@ import type {
   Session,
   UserMessage,
 } from '../types.js'
+import type { SearchResult } from '../../search.js'
 import { fail } from './errors.js'
-import type { ChatMessage, FileEntry, Fragment, SessionFile } from './format.js'
+import type {
+  ChatMessage,
+  ClientToolEntry,
+  FileEntry,
+  Fragment,
+  SearchResult as ArchiveSearchResult,
+  SessionFile,
+} from './format.js'
 import { sessionFilesDir } from './paths.js'
 
 export type LocalSession = {
@@ -91,6 +99,56 @@ const unavailable: WebFetchToolResultBlock['content'] = {
   error_code: 'unavailable',
 }
 
+/** 客户端工具片段：还原成可回放的 tool_call + tool_result 块 */
+const clientToolBlocks = (
+  entry: ClientToolEntry,
+  fallbackId: string,
+  results: SearchResult[],
+  page?: { url: string | null; title: string | null }
+): ReplyBlock[] => {
+  const id = entry.id || fallbackId
+  const blocks: ReplyBlock[] = [
+    {
+      type: 'tool_call',
+      id,
+      name: entry.name,
+      input: entry.input,
+      argued: '',
+      status: entry.status,
+    },
+  ]
+  if (entry.status === 'wip') {
+    return blocks
+  }
+  blocks.push({
+    type: 'tool_result',
+    tool_use_id: id,
+    name: entry.name,
+    content: entry.content,
+    status: entry.status === 'failed' ? 'failed' : 'done',
+    ...(entry.name === 'web_search'
+      ? { results }
+      : {
+          ...(page?.url ? { url: page.url } : {}),
+          ...(page?.title ? { title: page.title } : {}),
+        }),
+  })
+  return blocks
+}
+
+const toClientResults = (items: ArchiveSearchResult[]): SearchResult[] =>
+  items.map((item) => ({
+    url: item.url,
+    title: item.title,
+    snippet: item.snippet,
+    summary: item.snippet,
+    siteName: item.site_name,
+    siteIcon: item.site_icon ?? null,
+    publishedAt: item.published_at,
+    authority: -1,
+    rerankScore: 0,
+  }))
+
 /**
  * 片段一次性转换为正式内容块，展示、请求和导出共用：
  * - 普通搜索与边想边搜共用 TOOL_SEARCH，以同一回复是否有打开 / 查找网页来区分；
@@ -120,6 +178,9 @@ const toBlocks = (fragments: Fragment[], messageId: string): ReplyBlock[] => {
           },
         ]
       case 'TOOL_SEARCH':
+        if (item.client_tool) {
+          return clientToolBlocks(item.client_tool, id, toClientResults(item.results))
+        }
         return toolBlocks(
           id,
           { action: 'search', query: item.queries[0] ?? '', queries: item.queries },
@@ -151,6 +212,12 @@ const toBlocks = (fragments: Fragment[], messageId: string): ReplyBlock[] => {
               }
         )
       case 'TOOL_OPEN':
+        if (item.client_tool) {
+          return clientToolBlocks(item.client_tool, id, [], {
+            url: item.url,
+            title: item.title,
+          })
+        }
         if (!item.url || !isWebUrl(item.url)) {
           return []
         }

@@ -114,9 +114,18 @@ type RequestParams = Pick<
   'output_config' | 'temperature' | 'top_p' | 'max_tokens' | 'stop_sequences'
 >
 
-/** 只带出设置过的字段；思考强度仅在开启深度思考时生效 */
-export const toRequestParams = (options: ApiOptions, thinking: boolean): RequestParams => ({
-  ...(thinking && options.effort !== null ? { output_config: { effort: options.effort } } : {}),
+/**
+ * 只带出设置过的字段；思考强度仅在开启深度思考时生效。
+ * extensions 为 false 时不发送 DeepSeek 扩展字段 output_config（标准 Anthropic 不接受）。
+ */
+export const toRequestParams = (
+  options: ApiOptions,
+  thinking: boolean,
+  extensions = true
+): RequestParams => ({
+  ...(extensions && thinking && options.effort !== null
+    ? { output_config: { effort: options.effort } }
+    : {}),
   ...(options.temperature !== null ? { temperature: options.temperature } : {}),
   ...(options.topP !== null ? { top_p: options.topP } : {}),
   ...(options.maxTokens !== null ? { max_tokens: options.maxTokens } : {}),

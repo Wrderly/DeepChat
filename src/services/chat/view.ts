@@ -7,7 +7,7 @@ import type {
   WebSearchResult,
   WebSearchToolResultBlock,
 } from '../api/types.js'
-import type { AssistantMessage, ThinkingPart } from './types.js'
+import type { AssistantMessage, ThinkingPart, ToolResultPart } from './types.js'
 
 /**
  * 由回复的内容块推导界面需要的结构：思考与工具步骤的时间线、带引用角标的正文、可引用的来源列表。
@@ -182,9 +182,12 @@ const joinTextBlocks = (
 
 export const buildReplyView = (reply: AssistantMessage, streaming: boolean): ReplyView => {
   const results = new Map<string, WebSearchToolResultBlock | WebFetchToolResultBlock>()
+  const clientResults = new Map<string, ToolResultPart>()
   for (const block of reply.blocks) {
     if (block.type === 'web_search_tool_result' || block.type === 'web_fetch_tool_result') {
       results.set(block.tool_use_id, block)
+    } else if (block.type === 'tool_result') {
+      clientResults.set(block.tool_use_id, block)
     }
   }
 
@@ -197,6 +200,19 @@ export const buildReplyView = (reply: AssistantMessage, streaming: boolean): Rep
 
   // 来源编号按搜索结果、打开的网页在回复中出现的顺序，与正文引用无关
   for (const block of reply.blocks) {
+    if (block.type === 'tool_result') {
+      for (const item of block.results ?? []) {
+        const source = registry.add(item.url, item.title, item.publishedAt, {
+          snippet: item.snippet ?? '',
+          site_icon: item.siteIcon,
+          site_name: item.siteName,
+        })
+        if (source && !searchResults.includes(source)) {
+          searchResults.push(source)
+        }
+      }
+      continue
+    }
     if (block.type !== 'server_tool_use') {
       continue
     }
@@ -254,6 +270,59 @@ export const buildReplyView = (reply: AssistantMessage, streaming: boolean): Rep
       return
     }
     if (block.type !== 'server_tool_use') {
+      if (block.type !== 'tool_call') {
+        return
+      }
+      // 自定义提供商的客户端工具：与内置服务端工具共用搜索、打开网页两种步骤。
+      const result = clientResults.get(block.id)
+      const status: ToolStatus =
+        block.status === 'wip' ? (streaming ? 'wip' : 'failed') : block.status
+      flushPreamble()
+      const last = steps.at(-1)
+      if (block.name === 'web_search') {
+        const query = typeof block.input.query === 'string' ? block.input.query : ''
+        const found = (result?.results ?? []).flatMap(
+          (item) =>
+            registry.add(item.url, item.title, item.publishedAt, {
+              snippet: item.snippet ?? '',
+              site_icon: item.siteIcon,
+              site_name: item.siteName,
+            }) ?? []
+        )
+        const target = mergedSearch.get('search')
+        if (target) {
+          if (query && !target.queries.includes(query)) {
+            target.queries.push(query)
+          }
+          target.results.push(...found.filter((source) => !target.results.includes(source)))
+          target.status = mergeStatus([target.status, status])
+        } else {
+          const step: SearchStep = {
+            type: 'search',
+            key: block.id,
+            kind: 'search',
+            queries: query ? [query] : [],
+            results: found,
+            status,
+          }
+          steps.push(step)
+          mergedSearch.set('search', step)
+        }
+      } else if (block.name === 'read_url') {
+        const url =
+          typeof block.input.url === 'string' ? block.input.url : (result?.url ?? '')
+        const page: PageItem = {
+          id: block.id,
+          url: isWebUrl(url) ? url : undefined,
+          title: result?.title || url,
+          status,
+        }
+        if (last?.type === 'open') {
+          last.pages.push(page)
+        } else {
+          steps.push({ type: 'open', pages: [page] })
+        }
+      }
       return
     }
     const result = results.get(block.id)

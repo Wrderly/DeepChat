@@ -7,7 +7,13 @@ export type ApiProtocol = 'anthropic' | 'openai'
  */
 export type ProviderPreset = 'deepseek' | 'custom'
 
-export type ModelCapability = 'thinking' | 'vision' | 'document' | 'prefill'
+export type ModelCapability = 'thinking' | 'vision' | 'document' | 'prefill' | 'tools'
+
+/**
+ * 仅对自定义 Anthropic 提供商生效：
+ * standard 只发送标准 Messages 字段；deepseek 额外发送 thinking / output_config 等扩展。
+ */
+export type AnthropicCompat = 'standard' | 'deepseek'
 
 export type ProviderModel = {
   /** 请求体里的 model 字段 */
@@ -40,6 +46,8 @@ export type ModelProvider = {
   extraHeaders?: Record<string, string>
   /** 少数服务需要额外请求体字段，如 enable_thinking */
   extraBody?: Record<string, unknown>
+  /** 自定义 Anthropic 提供商的扩展字段兼容模式；内置 DeepSeek 固定 deepseek */
+  anthropicCompat?: AnthropicCompat
   createdAt: number
 }
 

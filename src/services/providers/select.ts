@@ -77,7 +77,7 @@ export const resolveContextWindow = (ref: ModelRef | null | undefined): number =
     : DEFAULT_CONTEXT_WINDOW
 }
 
-/** 语音（ASR/TTS）与搜索扩展只在内置 DeepSeek 提供商下可用 */
+/** 语音（ASR/TTS）与会话模型无关，使用内置 DeepSeek 提供商的 Key；该 Key 也供自定义提供商的客户端搜索工具使用 */
 export const deepSeekProvider = (): ModelProvider | null =>
   useProviders.getState().items.find((provider) => provider.id === DEEPSEEK_PROVIDER_ID) ?? null
 

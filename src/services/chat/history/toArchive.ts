@@ -1,7 +1,7 @@
 import type { ServerToolUseBlock } from '../../api/types.js'
 import { getVisibleMessages, normalizeSession } from '../branches.js'
 import { describeReply } from '../describe.js'
-import type { AssistantMessage, Message, ReplyBlock, Session, UserMessage } from '../types.js'
+import type { AssistantMessage, Message, ReplyBlock, Session, ToolCallPart, ToolResultPart, UserMessage } from '../types.js'
 import { fail } from './errors.js'
 import type {
   ChatMessage,
@@ -116,6 +116,54 @@ const toolFragment = (tool: ServerToolUseBlock, result: ReplyBlock | undefined):
   ]
 }
 
+/** 客户端工具调用导出为与内置联网工具相同的 SEARCH / OPEN 片段 */
+const clientToolFragment = (
+  tool: ToolCallPart,
+  result: ToolResultPart | undefined
+): Fragment[] => {
+  const status = result ? (result.status === 'done' ? 'FINISHED' : 'FAILED') : 'WIP'
+  const clientTool = {
+    id: tool.id,
+    input: tool.input,
+    content: result?.content ?? '',
+    status: result ? result.status : ('wip' as const),
+  }
+  if (tool.name === 'web_search') {
+    const query = typeof tool.input.query === 'string' ? tool.input.query : ''
+    return [
+      {
+        type: 'TOOL_SEARCH',
+        queries: query ? [query] : [],
+        status,
+        results: (result?.results ?? []).map((item) => ({
+          url: item.url,
+          title: item.title,
+          snippet: item.snippet ?? '',
+          published_at: isoOrNull(item.publishedAt),
+          site_name: item.siteName,
+          site_icon: item.siteIcon ?? null,
+        })),
+        client_tool: { ...clientTool, name: 'web_search' },
+      },
+    ]
+  }
+  if (tool.name === 'read_url') {
+    return [
+      {
+        type: 'TOOL_OPEN',
+        status,
+        url: result?.url ?? (typeof tool.input.url === 'string' ? tool.input.url : null),
+        title: result?.title ?? null,
+        snippet: null,
+        site_name: null,
+        published_at: null,
+        client_tool: { ...clientTool, name: 'read_url' },
+      },
+    ]
+  }
+  return []
+}
+
 /**
  * 内容块按顺序转换为片段：相邻同类正文合并，服务端模板保留 TEMPLATE_RESPONSE；
  * 引用改由正文外的来源表示，不写入标记；
@@ -124,12 +172,17 @@ const toolFragment = (tool: ServerToolUseBlock, result: ReplyBlock | undefined):
 const assistantFragments = (message: AssistantMessage): Fragment[] => {
   const { blocks } = message
   const results = new Map<string, ReplyBlock>()
+  const clientResults = new Map<string, ToolResultPart>()
   for (const block of blocks) {
     if (block.type === 'web_search_tool_result' || block.type === 'web_fetch_tool_result') {
       results.set(block.tool_use_id, block)
+    } else if (block.type === 'tool_result') {
+      clientResults.set(block.tool_use_id, block)
     }
   }
-  const usedWeb = blocks.some((block) => block.type === 'server_tool_use')
+  const usedWeb = blocks.some(
+    (block) => block.type === 'server_tool_use' || block.type === 'tool_call'
+  )
   const fragments: Fragment[] = []
   let response: { type: 'RESPONSE' | 'TEMPLATE_RESPONSE'; content: string } | undefined
   for (const block of blocks) {
@@ -159,7 +212,9 @@ const assistantFragments = (message: AssistantMessage): Fragment[] => {
           : []
         : block.type === 'server_tool_use'
           ? toolFragment(block, results.get(block.id))
-          : []
+          : block.type === 'tool_call'
+            ? clientToolFragment(block, clientResults.get(block.id))
+            : []
     if (converted.length > 0) {
       fragments.push(...converted)
       response = undefined

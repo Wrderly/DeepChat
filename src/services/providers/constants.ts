@@ -42,5 +42,6 @@ export const createDeepSeekProvider = (apiKey = ''): ModelProvider => ({
   preset: 'deepseek',
   models: DEEPSEEK_MODELS.map((model) => ({ ...model, capabilities: [...model.capabilities] })),
   defaultModelId: DEEPSEEK_MODELS[0]?.id ?? null,
+  anthropicCompat: 'deepseek',
   createdAt: 0,
 })

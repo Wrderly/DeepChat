@@ -51,6 +51,7 @@ import {
   sessionModelRef,
 } from '../../services/providers/select.js'
 import { useProviders } from '../../services/providers/store.js'
+import { isSearchConfigured } from '../../services/search.js'
 import { ApiOptionsPanel } from '../apiOptions/ApiOptionsPanel.js'
 import { DragMask, useFileDrop } from './DragMask.js'
 import { showToast } from '../base/toastState.js'
@@ -98,6 +99,12 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const active = resolveModel(activeRef)
   const preset = isDeepSeekProvider(active?.provider)
   const supportsThinking = modelSupports(active?.model, 'thinking')
+  const supportsTools = modelSupports(active?.model, 'tools')
+  const supportsVision = preset || modelSupports(active?.model, 'vision')
+  // 文档：预设走 Files API；自定义提供商只有 Anthropic 协议能内联 PDF，且模型需声明 document 能力
+  const supportsDocuments =
+    preset ||
+    (active?.provider.protocol === 'anthropic' && modelSupports(active?.model, 'document'))
   const sessionOptions = useChatStore((state): ApiOptions | undefined => {
     const session = sessionId === null ? undefined : state.sessionCache[sessionId]
     return session ? session.options : undefined
@@ -181,6 +188,8 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     const error = addDraftFiles(sessionId, files, {
       apiKey: active.provider.apiKey,
       filesApi: preset,
+      documents: supportsDocuments,
+      vision: supportsVision,
     })
     if (error) {
       showToast(error)
@@ -290,6 +299,11 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     ) {
       return
     }
+    // 允许先选模型后换模型：当前模型不支持视觉时不要带着图片发送。
+    if (!supportsVision && attachments.some((attachment) => attachment.isImage)) {
+      showToast({ key: 'uploadVisionUnsupported' })
+      return
+    }
     // 文本与上传完成态由提交动作读取最新快照，不使用上一次渲染的草稿。
     if (
       !ensureChatReady(activeRef) ||
@@ -380,13 +394,23 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               <span className={styles.toggleLabel}>{t('thinkingSwitch')}</span>
             </button>
           </Tooltip>
-          {preset ? (
-            <Tooltip content={t('deactivatedSearchTooltip')}>
+          {preset || isSearchConfigured() ? (
+            <Tooltip
+              content={
+                preset
+                  ? t('deactivatedSearchTooltip')
+                  : supportsTools
+                    ? t('clientSearchTooltip')
+                    : t('toolsUnsupportedTooltip')
+              }
+            >
               <button
                 type="button"
-                className={clsx(styles.toggle, search && styles.selected)}
+                className={clsx(styles.toggle, search && supportsTools && styles.selected)}
                 aria-label={t('search')}
-                aria-pressed={search}
+                aria-pressed={search && supportsTools}
+                aria-disabled={!preset && !supportsTools}
+                disabled={!preset && !supportsTools}
                 onClick={() => setSearch(!search)}
               >
                 <IconGlobeLanguageOutline14 />

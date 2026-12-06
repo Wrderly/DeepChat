@@ -17,6 +17,8 @@ export const ACCEPT = ACCEPTED_EXTS.map((ext) => `.${ext}`).join(',')
 export const MAX_SIZE_MB = 64
 /** 按 user_data 上传的文件（纯文本、代码、表格、电子书）原文件上限更小 */
 export const MAX_USER_DATA_SIZE_MB = 32
+/** 自定义 Anthropic 提供商内联 PDF 时的大小上限 */
+export const MAX_INLINE_DOCUMENT_SIZE_MB = 32
 export const MAX_COUNT = 50
 /** 同时上传的文件数 */
 const MAX_CONCURRENT = 3
@@ -28,6 +30,10 @@ export const getFileExt = (name: string) => {
 }
 
 export const isAcceptedExt = (name: string) => ACCEPTED_EXTS.includes(getFileExt(name))
+
+/** PDF 是唯一能在自定义 Anthropic 提供商下内联发送的文档格式 */
+export const isPdf = (name: string, mimeType?: string): boolean =>
+  getFileExt(name) === 'pdf' || mimeType === 'application/pdf'
 
 /** 需要服务端做版面解析的文档；其余非图片文件（纯文本、代码、表格、电子书）无需解析 */
 const LAYOUT_RECOGNITION_EXTS = new Set(['pdf', 'doc', 'docx', 'ppt', 'pptx'])

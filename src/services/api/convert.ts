@@ -3,12 +3,30 @@ import type { ThinkingEffort } from './types.js'
 
 type OpenAITextPart = { type: 'text'; text: string }
 type OpenAIImagePart = { type: 'image_url'; image_url: { url: string } }
-type OpenAIContent = string | (OpenAITextPart | OpenAIImagePart)[]
+type OpenAIContent = string | (OpenAITextPart | OpenAIImagePart)[] | null
 
-export type OpenAIMessage = {
-  role: 'system' | 'user' | 'assistant'
-  content: OpenAIContent
+export type OpenAIToolCall = {
+  id: string
+  type: 'function'
+  function: { name: string; arguments: string }
 }
+
+export type OpenAIToolDefinition = {
+  type: 'function'
+  function: {
+    name: string
+    description: string
+    parameters: Record<string, unknown>
+  }
+}
+
+export type OpenAIMessage =
+  | {
+      role: 'system' | 'user' | 'assistant'
+      content: OpenAIContent
+      tool_calls?: OpenAIToolCall[]
+    }
+  | { role: 'tool'; tool_call_id: string; content: string }
 
 export type OpenAIChunk = {
   id?: string
@@ -20,6 +38,13 @@ export type OpenAIChunk = {
       reasoning_content?: string | null
       /** OpenRouter 等用这个字段 */
       reasoning?: string | null
+      /** 流式工具调用：按 index 分片，name/arguments 可能跨多个 chunk 到达 */
+      tool_calls?: {
+        index?: number
+        id?: string
+        type?: string
+        function?: { name?: string; arguments?: string }
+      }[]
     }
     finish_reason?: string | null
   }[]
@@ -35,23 +60,34 @@ export type OpenAIChunk = {
 
 /** 把内部消息转成 Chat Completions 的 messages；无法表达的块直接丢弃 */
 export const toOpenAIMessages = (request: ChatRequest): OpenAIMessage[] => {
-  const reminders: string[] = []
+  let pending: string[] = []
   const messages: OpenAIMessage[] = []
 
   for (const message of request.messages) {
     if (message.role === 'latest_reminder') {
-      reminders.push(message.content)
+      pending.push(message.content)
       continue
     }
     if (message.role === 'user') {
+      const reminder = pending.join('\n\n')
+      pending = []
       if (typeof message.content === 'string') {
-        messages.push({ role: 'user', content: message.content })
+        messages.push({
+          role: 'user',
+          content: reminder ? `${reminder}\n\n${message.content}` : message.content,
+        })
         continue
       }
       const parts: (OpenAITextPart | OpenAIImagePart)[] = []
+      if (reminder) {
+        parts.push({ type: 'text', text: reminder })
+      }
+      const toolResults: { tool_use_id: string; content: string }[] = []
       for (const block of message.content) {
         if (block.type === 'text') {
           parts.push({ type: 'text', text: block.text })
+        } else if (block.type === 'tool_result') {
+          toolResults.push({ tool_use_id: block.tool_use_id, content: block.content })
         } else if (block.type === 'image' && block.source.type === 'base64') {
           parts.push({
             type: 'image_url',
@@ -59,6 +95,14 @@ export const toOpenAIMessages = (request: ChatRequest): OpenAIMessage[] => {
           })
         }
         // document 与 file_id 引用无法在 Chat Completions 中表达，发送前已被上层拦截
+      }
+      // 工具结果必须作为 role: tool 单独回传，不能和用户正文混在一条消息里。
+      for (const result of toolResults) {
+        messages.push({
+          role: 'tool',
+          tool_call_id: result.tool_use_id,
+          content: result.content,
+        })
       }
       if (parts.length === 0) {
         continue
@@ -75,13 +119,28 @@ export const toOpenAIMessages = (request: ChatRequest): OpenAIMessage[] => {
       .map((block) => (block.type === 'text' ? block.text : ''))
       .filter(Boolean)
       .join('')
-    if (!text) {
-      continue
+    const toolCalls = message.content.flatMap((block): OpenAIToolCall[] =>
+      block.type === 'tool_use'
+        ? [
+            {
+              id: block.id,
+              type: 'function',
+              function: {
+                name: block.name,
+                arguments: JSON.stringify(block.input ?? {}),
+              },
+            },
+          ]
+        : []
+    )
+    if (toolCalls.length > 0) {
+      messages.push({ role: 'assistant', content: text || null, tool_calls: toolCalls })
+    } else if (text) {
+      messages.push({ role: 'assistant', content: text })
     }
-    messages.push({ role: 'assistant', content: text })
   }
 
-  const system = [request.system, ...reminders].filter(Boolean).join('\n\n')
+  const system = [request.system, ...pending].filter(Boolean).join('\n\n')
   return system ? [{ role: 'system', content: system }, ...messages] : messages
 }
 
@@ -108,7 +167,8 @@ const mapEffort = (effort: ThinkingEffort | null): string | null => {
 export const toOpenAIBody = (
   request: ChatRequest,
   model: string,
-  extraBody?: Record<string, unknown>
+  extraBody?: Record<string, unknown>,
+  tools?: OpenAIToolDefinition[]
 ): Record<string, unknown> => {
   const { options } = request
   const effort = request.thinking ? mapEffort(options.effort) : null
@@ -122,6 +182,7 @@ export const toOpenAIBody = (
     ...(options.topP !== null ? { top_p: options.topP } : {}),
     ...(options.maxTokens !== null ? { max_tokens: options.maxTokens } : {}),
     ...(options.stopSequences.length > 0 ? { stop: options.stopSequences } : {}),
+    ...(tools && tools.length > 0 ? { tools, tool_choice: 'auto' } : {}),
     ...extraBody,
   }
 }

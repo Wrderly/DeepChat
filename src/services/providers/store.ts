@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { createDeepSeekProvider, DEEPSEEK_PROVIDER_ID, PROVIDERS_STORAGE_KEY } from './constants.js'
-import type { ApiProtocol, ModelProvider, ProviderModel } from './types.js'
+import type { AnthropicCompat, ApiProtocol, ModelProvider, ProviderModel } from './types.js'
 
 type ProvidersState = {
   items: ModelProvider[]
@@ -15,6 +15,7 @@ export type ProviderInput = Pick<ModelProvider, 'name' | 'protocol' | 'baseUrl' 
   defaultModelId?: string | null
   extraHeaders?: Record<string, string>
   extraBody?: Record<string, unknown>
+  anthropicCompat?: AnthropicCompat
 }
 
 const createId = (): string =>
@@ -24,6 +25,78 @@ const createId = (): string =>
 
 const isProtocol = (value: unknown): value is ApiProtocol =>
   value === 'anthropic' || value === 'openai'
+
+/** 旧的 DeepSeek 兼容中转没有 anthropicCompat 字段，按端点自动沿用扩展字段 */
+const isDeepSeekBaseUrl = (baseUrl: string): boolean => {
+  try {
+    return new URL(baseUrl).hostname.toLowerCase() === 'api.deepseek.com'
+  } catch {
+    return false
+  }
+}
+
+const resolveCompat = (
+  value: AnthropicCompat | undefined,
+  baseUrl: string,
+  builtin: boolean
+): AnthropicCompat =>
+  builtin || value === 'deepseek' || (value === undefined && isDeepSeekBaseUrl(baseUrl))
+    ? 'deepseek'
+    : 'standard'
+
+/** 一次性迁移：早期版本的模型没有 tools 能力，补上后由“不支持时自动回退”兜底 */
+const TOOLS_MIGRATION_KEY = 'deepchat:providers:tools-default-v1'
+
+/** 一次性迁移：早期版本不校验图片能力，补上 vision 以保持已有图片会话可用 */
+const VISION_MIGRATION_KEY = 'deepchat:providers:vision-default-v1'
+
+const migrateCapability = (
+  items: ModelProvider[],
+  capability: 'tools' | 'vision'
+): { items: ModelProvider[]; changed: boolean } => {
+  let changed = false
+  const next = items.map((provider) => {
+    if (provider.preset === 'deepseek') {
+      return provider
+    }
+    let providerChanged = false
+    const models = provider.models.map((model) => {
+      if (model.capabilities.includes(capability)) {
+        return model
+      }
+      providerChanged = true
+      return { ...model, capabilities: [...model.capabilities, capability] }
+    })
+    if (!providerChanged) {
+      return provider
+    }
+    changed = true
+    return { ...provider, models }
+  })
+  return { items: next, changed }
+}
+
+const migrateTools = (items: ModelProvider[]): { items: ModelProvider[]; changed: boolean } => {
+  try {
+    if (localStorage.getItem(TOOLS_MIGRATION_KEY)) {
+      return { items, changed: false }
+    }
+  } catch {
+    return { items, changed: false }
+  }
+  return migrateCapability(items, 'tools')
+}
+
+const migrateVision = (items: ModelProvider[]): { items: ModelProvider[]; changed: boolean } => {
+  try {
+    if (localStorage.getItem(VISION_MIGRATION_KEY)) {
+      return { items, changed: false }
+    }
+  } catch {
+    return { items, changed: false }
+  }
+  return migrateCapability(items, 'vision')
+}
 
 const normalizeModels = (value: unknown): ProviderModel[] => {
   if (!Array.isArray(value)) {
@@ -56,20 +129,19 @@ const normalizeProvider = (value: unknown): ModelProvider | null => {
   if (typeof provider.id !== 'string' || !provider.id) {
     return null
   }
+  const builtin = provider.preset === 'deepseek' || provider.id === DEEPSEEK_PROVIDER_ID
+  const baseUrl = typeof provider.baseUrl === 'string' ? provider.baseUrl : ''
   const models = normalizeModels(provider.models)
   return {
     id: provider.id,
     name: typeof provider.name === 'string' && provider.name ? provider.name : provider.id,
     protocol: isProtocol(provider.protocol) ? provider.protocol : 'anthropic',
-    baseUrl: typeof provider.baseUrl === 'string' ? provider.baseUrl : '',
+    baseUrl,
     apiPath: typeof provider.apiPath === 'string' ? provider.apiPath : '',
     apiKey: typeof provider.apiKey === 'string' ? provider.apiKey : '',
     // 旧数据没有该字段时按需要密钥处理；内置提供商不允许关闭鉴权
-    authRequired:
-      provider.preset === 'deepseek' || provider.id === DEEPSEEK_PROVIDER_ID
-        ? true
-        : provider.authRequired !== false,
-    preset: provider.preset === 'deepseek' ? 'deepseek' : 'custom',
+    authRequired: builtin ? true : provider.authRequired !== false,
+    preset: builtin ? 'deepseek' : 'custom',
     models,
     defaultModelId:
       typeof provider.defaultModelId === 'string'
@@ -77,6 +149,7 @@ const normalizeProvider = (value: unknown): ModelProvider | null => {
         : (models[0]?.id ?? null),
     extraHeaders: provider.extraHeaders,
     extraBody: provider.extraBody,
+    anthropicCompat: resolveCompat(provider.anthropicCompat, baseUrl, builtin),
     createdAt: typeof provider.createdAt === 'number' ? provider.createdAt : Date.now(),
   }
 }
@@ -102,12 +175,33 @@ const read = (): ProvidersState => {
       const items = Array.isArray(parsed.items)
         ? parsed.items.flatMap((item) => normalizeProvider(item) ?? [])
         : []
-      return normalize(items, parsed.defaultProviderId)
+      const migration = migrateTools(items)
+      const vision = migrateVision(migration.items)
+      const state = normalize(vision.items, parsed.defaultProviderId)
+      try {
+        if (migration.changed || vision.changed) {
+          localStorage.setItem(PROVIDERS_STORAGE_KEY, JSON.stringify({ version: 1, ...state }))
+        }
+        // 只有落盘成功后才记下迁移标记，避免写失败时下次不再补能力。
+        localStorage.setItem(TOOLS_MIGRATION_KEY, '1')
+        localStorage.setItem(VISION_MIGRATION_KEY, '1')
+      } catch {
+        // 隐私模式下写失败时保持原样，下次启动会再尝试
+      }
+      return state
     }
   } catch {
     // 存储不可用或内容损坏时退回内置提供商
   }
-  return normalize([], null)
+  const fresh = normalize([], null)
+  try {
+    // 全新安装也标记迁移完成，之后新建的模型由用户自己勾选能力。
+    localStorage.setItem(TOOLS_MIGRATION_KEY, '1')
+    localStorage.setItem(VISION_MIGRATION_KEY, '1')
+  } catch {
+    // 忽略存储不可用
+  }
+  return fresh
 }
 
 const write = (state: ProvidersState) => {
@@ -146,6 +240,7 @@ export const createProvider = (input: ProviderInput): ModelProvider => {
     defaultModelId: withDefault(models, input.defaultModelId ?? null),
     extraHeaders: input.extraHeaders,
     extraBody: input.extraBody,
+    anthropicCompat: resolveCompat(input.anthropicCompat, input.baseUrl, false),
     createdAt: Date.now(),
   }
 }
@@ -169,7 +264,7 @@ export const updateProvider = (id: string, update: (provider: ModelProvider) => 
   const state = current()
   const previous = state.items.find((provider) => provider.id === id)
   const wasReady = previous ? providerReady(previous) : false
-  const items = state.items.map((provider) => {
+  const items = state.items.map((provider): ModelProvider => {
     if (provider.id !== id) {
       return provider
     }
@@ -183,6 +278,11 @@ export const updateProvider = (id: string, update: (provider: ModelProvider) => 
         provider.preset === 'deepseek' || provider.id === DEEPSEEK_PROVIDER_ID
           ? true
           : next.authRequired !== false,
+      anthropicCompat: resolveCompat(
+        next.anthropicCompat,
+        next.baseUrl,
+        provider.preset === 'deepseek' || provider.id === DEEPSEEK_PROVIDER_ID
+      ),
       models,
       defaultModelId: withDefault(models, next.defaultModelId),
     }

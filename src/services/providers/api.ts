@@ -1,4 +1,4 @@
-import { joinUrl } from '../api/adapter.js'
+import { isDeepSeekEndpoint, joinUrl } from '../api/adapter.js'
 import { API_ORIGIN, request } from '../api/client.js'
 import { DEEPSEEK_PROVIDER_ID } from './constants.js'
 import type { ModelProvider } from './types.js'
@@ -8,6 +8,14 @@ export const providerModelsUrl = (provider: ModelProvider): string => {
   if (provider.id === DEEPSEEK_PROVIDER_ID) {
     return `${API_ORIGIN}/models`
   }
+  // DeepSeek 兼容中转的 apiPath 可能带 /anthropic 前缀，但模型列表在站点根路径。
+  if (isDeepSeekEndpoint(provider)) {
+    try {
+      return `${new URL(provider.baseUrl).origin}/models`
+    } catch {
+      return `${API_ORIGIN}/models`
+    }
+  }
   const base = provider.apiPath
     .replace(/\/(messages|chat\/completions)\/?$/, '')
     .replace(/\/+$/, '')
@@ -16,19 +24,20 @@ export const providerModelsUrl = (provider: ModelProvider): string => {
 
 const authHeaders = (provider: ModelProvider): Record<string, string> => {
   const headers: Record<string, string> = {}
+  const deepseek = isDeepSeekEndpoint(provider)
   // 本地/内网服务可能不校验密钥：为空时不发送认证头，避免被空 Bearer 拒绝
   if (provider.apiKey) {
-    if (provider.id === DEEPSEEK_PROVIDER_ID || provider.protocol === 'openai') {
+    if (deepseek || provider.protocol === 'openai') {
       headers.Authorization = `Bearer ${provider.apiKey}`
     } else {
       headers['x-api-key'] = provider.apiKey
     }
   }
-  if (provider.id !== DEEPSEEK_PROVIDER_ID && provider.protocol === 'anthropic') {
+  if (!deepseek && provider.id !== DEEPSEEK_PROVIDER_ID && provider.protocol === 'anthropic') {
     headers['anthropic-version'] = '2023-06-01'
     headers['anthropic-dangerous-direct-browser-access'] = 'true'
   }
-  return headers
+  return { ...headers, ...(provider.extraHeaders ?? {}) }
 }
 
 /**

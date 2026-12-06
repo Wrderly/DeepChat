@@ -11,6 +11,7 @@ import {
   useProviders,
 } from '../../services/providers/store.js'
 import type {
+  AnthropicCompat,
   ApiProtocol,
   ModelCapability,
   ModelProvider,
@@ -24,6 +25,7 @@ import styles from './Provider.module.css'
 
 const CAPABILITIES: { value: ModelCapability; label: TranslationKey }[] = [
   { value: 'thinking', label: 'capabilityThinking' },
+  { value: 'tools', label: 'capabilityTools' },
   { value: 'vision', label: 'capabilityVision' },
   { value: 'document', label: 'capabilityDocument' },
   { value: 'prefill', label: 'capabilityPrefill' },
@@ -67,6 +69,7 @@ type Draft = {
   defaultModelId: string | null
   extraHeaders: string
   extraBody: string
+  anthropicCompat: AnthropicCompat
 }
 
 /**
@@ -99,6 +102,7 @@ export const ProviderEditor = ({
     defaultModelId: initial.defaultModelId,
     extraHeaders: jsonText(initial.extraHeaders),
     extraBody: jsonText(initial.extraBody),
+    anthropicCompat: initial.anthropicCompat ?? 'standard',
   }))
   const [error, setError] = useState<TranslationMessage | null>(null)
   const [actionError, setActionError] = useState<TranslationMessage | null>(null)
@@ -155,8 +159,13 @@ export const ProviderEditor = ({
     }))
   }
 
-  /** 只做本地字段校验，返回整理后的值 */
-  const validate = (): ModelProvider | TranslationMessage => {
+  type Connection = Pick<
+    ModelProvider,
+    'name' | 'protocol' | 'baseUrl' | 'apiPath' | 'apiKey' | 'authRequired'
+  >
+
+  /** 只校验连接字段：拉取模型列表时允许还没有任何模型 */
+  const validateConnection = (): Connection | TranslationMessage => {
     const name = draft.name.trim()
     if (!name) {
       return { key: 'providerNameRequired' }
@@ -174,6 +183,22 @@ export const ProviderEditor = ({
     const apiPath = draft.apiPath.trim()
     if (!apiPath.startsWith('/')) {
       return { key: 'providerPathInvalid' }
+    }
+    return {
+      name,
+      protocol: draft.protocol,
+      baseUrl: rawUrl,
+      apiPath,
+      apiKey: draft.apiKey.trim(),
+      authRequired: builtin ? true : draft.authRequired,
+    }
+  }
+
+  /** 本地字段校验，返回整理后的提供商 */
+  const validate = (): ModelProvider | TranslationMessage => {
+    const connection = validateConnection()
+    if ('key' in connection) {
+      return connection
     }
     const models = draft.models
       .map((model) => ({
@@ -204,12 +229,8 @@ export const ProviderEditor = ({
     ) as Record<string, string>
     return {
       ...initial,
-      name,
-      protocol: draft.protocol,
-      baseUrl: rawUrl,
-      apiPath,
-      apiKey: draft.apiKey.trim(),
-      authRequired: builtin ? true : draft.authRequired,
+      ...connection,
+      anthropicCompat: builtin ? 'deepseek' : draft.anthropicCompat,
       models,
       defaultModelId:
         draft.defaultModelId && models.some((model) => model.id === draft.defaultModelId)
@@ -237,14 +258,14 @@ export const ProviderEditor = ({
 
   const fetchModels = async () => {
     setActionError(null)
-    const candidate = validate()
-    if ('key' in candidate) {
-      setActionError(candidate)
+    const connection = validateConnection()
+    if ('key' in connection) {
+      setActionError(connection)
       return
     }
     setFetching(true)
     try {
-      const ids = await fetchProviderModels(candidate)
+      const ids = await fetchProviderModels({ ...initial, ...connection })
       if (ids.length === 0) {
         setActionError({ key: 'providerFetchEmpty' })
         return
@@ -256,7 +277,8 @@ export const ProviderEditor = ({
             models.push({
               id,
               name: id,
-              capabilities: [],
+              // 新拉取的模型默认带 tools；不支持时发送层会自动回退一次，用户也可取消勾选
+              capabilities: ['tools'],
               contextWindow: DEFAULT_CONTEXT_WINDOW,
             })
           }
@@ -331,6 +353,20 @@ export const ProviderEditor = ({
           />
           {builtin ? null : <span className={styles.hint}>{t('providerProtocolHint')}</span>}
         </div>
+        {!builtin && draft.protocol === 'anthropic' ? (
+          <div className={styles.field}>
+            <span className={styles.fieldLabel}>{t('providerAnthropicCompat')}</span>
+            <Select
+              value={draft.anthropicCompat}
+              options={[
+                { value: 'standard', label: t('providerAnthropicCompatStandard') },
+                { value: 'deepseek', label: t('providerAnthropicCompatDeepseek') },
+              ]}
+              onChange={(value) => update({ anthropicCompat: value as AnthropicCompat })}
+            />
+            <span className={styles.hint}>{t('providerAnthropicCompatHint')}</span>
+          </div>
+        ) : null}
         <div className={styles.row}>
           <label className={styles.field}>
             <span className={styles.fieldLabel}>{t('providerBaseUrl')}</span>

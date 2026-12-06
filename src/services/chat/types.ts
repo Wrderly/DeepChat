@@ -9,6 +9,7 @@ import type {
   StopReason,
   TextCitation,
 } from '../api/types.js'
+import type { SearchResult } from '../search.js'
 import type { ModelRef } from '../providers/types.js'
 
 /**
@@ -67,7 +68,34 @@ export type TextPart = {
 }
 
 /** 服务端工具调用与结果块按协议原样保存；历史请求只回传 read_link 调用与结果 */
-export type ReplyBlock = ThinkingPart | TextPart | ServerToolBlock
+export type ReplyBlock = ThinkingPart | TextPart | ServerToolBlock | ToolCallPart | ToolResultPart
+
+/** 客户端工具调用：参数经 input_json_delta 累积，块结束时解析 */
+export type ToolCallPart = {
+  type: 'tool_call'
+  id: string
+  name: string
+  /** 解析后的参数；解析失败时为空对象 */
+  input: Record<string, unknown>
+  /** 流式累积的原始 JSON 字符串，仅供解析使用 */
+  argued?: string
+  status: 'wip' | 'done' | 'failed'
+}
+
+/** 客户端工具执行结果：既作为 user 消息回传给模型，也用于界面展示 */
+export type ToolResultPart = {
+  type: 'tool_result'
+  tool_use_id: string
+  name: string
+  /** 回传给模型的文本 */
+  content: string
+  status: 'done' | 'failed'
+  /** web_search 的结构化结果，用于渲染来源列表与引用编号 */
+  results?: SearchResult[]
+  /** read_url 的网页标题与 URL */
+  title?: string
+  url?: string
+}
 
 /**
  * pending：已发出请求，还没收到事件；streaming：正在接收；
@@ -102,6 +130,8 @@ export type AssistantMessage = MessageBranch & {
   stopDetails?: StopDetails
   /** 最近一次请求的用量，续写后更新 */
   usage?: MessageUsage
+  /** 本次回复每一轮请求的用量；工具循环会产生多轮，缺省时退回 usage */
+  usageRounds?: MessageUsage[]
   error?: {
     /** upload：发送前补传附件失败，请求没有发出 */
     kind: ApiErrorKind | 'upload'

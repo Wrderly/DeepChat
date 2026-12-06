@@ -106,11 +106,22 @@ export type SearchResult = {
   site_icon?: string | null
 }
 
+/** 客户端工具循环的原始调用与回传内容，供导入后继续参与模型上下文 */
+export type ClientToolEntry = {
+  id: string
+  name: 'web_search' | 'read_url'
+  input: Record<string, unknown>
+  content: string
+  status: 'wip' | 'done' | 'failed'
+}
+
 /** 普通搜索与边想边搜共用的搜索片段，包含可见结果 */
 export type ToolSearchFragment = {
   type: 'TOOL_SEARCH'
   queries: string[]
   results: SearchResult[]
+  /** 客户端工具循环产生的片段，携带原始调用与结果 */
+  client_tool?: ClientToolEntry
   /** 可选的搜索状态；FINISHED 允许空结果 */
   status?: SearchStatus
   /** 可选的模型推理轮次编号 */
@@ -132,6 +143,8 @@ export type ToolOpenFragment = {
   snippet?: string | null
   site_name?: string | null
   published_at: Iso8601Utc | null
+  /** 客户端工具循环产生的片段，携带原始调用与结果 */
+  client_tool?: ClientToolEntry
   stage_id?: number
   group_id?: number
 }

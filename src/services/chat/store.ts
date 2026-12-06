@@ -12,6 +12,8 @@ import {
   cancelUpload,
   checkImageFileIds,
   describeUploadError,
+  isPdf,
+  MAX_INLINE_DOCUMENT_SIZE_MB,
   uploadAttachment,
   useUploads,
 } from '../attachments.js'
@@ -50,6 +52,13 @@ import {
   type InlineFile,
   type InlineFiles,
 } from './reply.js'
+import {
+  CLIENT_TOOL_SYSTEM_PROMPT,
+  MAX_TOOL_ROUNDS,
+  executeToolCalls,
+  pendingToolCalls,
+} from './tools.js'
+import { isSearchConfigured } from '../search.js'
 import { finishStream, noteDelta, noteUsage, startStream } from './streamMetrics.js'
 import {
   toSessionSummary,
@@ -70,11 +79,24 @@ const SESSION_CACHE_LIMIT = 5
 const FILE_RETRY_LIMIT = 2
 /** 退避基数，第 n 次重试等待 2^n 倍；连续失败达到上限就放弃，把原始报错展示出来 */
 const FILE_RETRY_BASE_DELAY = 1000
+
+/** 提供商不支持 tools 参数时，回退为不声明工具的普通请求 */
+const isToolsUnsupportedError = (error: unknown): boolean =>
+  error instanceof ApiError &&
+  (error.status === 400 || error.status === 422) &&
+  /tool|function/i.test(error.message)
 /** 会话级设置改动写入 IndexedDB 的合并延迟：拖动滑块、逐字输入只落盘最后一次 */
 const SESSION_SAVE_DELAY = 300
 
 /** 允许自动补标题的请求；手动重命名后取消本轮标题写入，包含主动清空标题的情况。 */
 const titleRequests = new Set<AbortController>()
+
+/** 自定义提供商没有服务端标题：用首条提问（或附件名）做本地截断标题 */
+const toLocalTitle = (question: UserMessage): string => {
+  const line = (question.content || question.files[0]?.name || '').replace(/\s+/g, ' ').trim()
+  const chars = Array.from(line)
+  return chars.length > 30 ? `${chars.slice(0, 30).join('')}…` : line
+}
 
 type ChatState = {
   ready: boolean
@@ -296,7 +318,8 @@ export const bindChatPersistence = () => {
 }
 
 /**
- * 按当前开关创建回复：深度思考对应 thinking，智能搜索只在 DeepSeek 提供商下开启，
+ * 按当前开关创建回复：深度思考对应 thinking，智能搜索在 DeepSeek 提供商或（已配置内置
+ * DeepSeek Key 且模型声明 tools）时开启（自定义提供商走客户端工具循环），
  * 参数与安全审核级别取会话覆盖值或设置页默认值；系统提示词只取会话值，缺省表示不发送。
  * 模型不可用时保留快照，由请求阶段给出提示。
  */
@@ -312,7 +335,11 @@ const createReply = (
     createdAt: Date.now(),
     model: resolved ? toModelRef(resolved.provider, resolved.model) : requested,
     thinking: Boolean(thinking && (!resolved || modelSupports(resolved.model, 'thinking'))),
-    search: Boolean(search && isDeepSeekProvider(resolved?.provider)),
+    search: Boolean(
+      search &&
+        (isDeepSeekProvider(resolved?.provider) ||
+          (isSearchConfigured() && modelSupports(resolved?.model, 'tools')))
+    ),
     options: session?.options ?? apiOptions,
     safetyCheck: session?.safetyCheck ?? safetyCheck,
     systemPrompt: session?.systemPrompt,
@@ -1009,6 +1036,10 @@ export const branchSession = async (
     seedDraft(branch.id, question.content, attachments, {
       apiKey: resolved?.provider.apiKey ?? '',
       filesApi: isDeepSeekProvider(resolved?.provider),
+      documents:
+        isDeepSeekProvider(resolved?.provider) ||
+        (resolved?.provider.protocol === 'anthropic' &&
+          modelSupports(resolved?.model, 'document')),
     })
   }
   touchSession(branch.id)
@@ -1327,39 +1358,69 @@ const waitForRetry = (attempt: number, signal: AbortSignal) =>
     signal.addEventListener('abort', onAbort, { once: true })
   })
 
-/** 读取本地原件并转成 base64；找不到原件时返回 null，该附件不进入请求 */
-const readInlineFile = async (file: FileAttachment, signal: AbortSignal) => {
-  // 本轮刚发送的附件可能还没完成落盘，先用内存里的原件
-  const blob = inlineBlobs.get(file.id) ?? (await db.loadFile(file.id))
-  if (!blob) {
-    return null
+/** 本轮刚发送的附件可能还没完成落盘，先用内存里的原件 */
+const loadInlineBlob = async (file: FileAttachment): Promise<Blob | null> => {
+  const cached = inlineBlobs.get(file.id)
+  if (cached) {
+    return cached
   }
-  const source = new File([blob], file.name, { type: blob.type || file.mimeType || 'image/png' })
-  const resized = await resizeUploadImage(source, signal)
-  const data = await new Promise<string>((resolve, reject) => {
+  return (await db.loadFile(file.id)) ?? null
+}
+
+const readBase64 = (blob: Blob): Promise<string> =>
+  new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => {
       const result = typeof reader.result === 'string' ? reader.result : ''
       resolve(result.slice(result.indexOf(',') + 1))
     }
-    reader.onerror = () => reject(reader.error ?? new Error('Cannot read image'))
-    reader.readAsDataURL(resized)
+    reader.onerror = () => reject(reader.error ?? new Error('Cannot read file'))
+    reader.readAsDataURL(blob)
   })
-  return { mediaType: resized.type || 'image/png', data }
+
+/** 图片：缩放后转 base64；找不到原件时返回 null，该附件不进入请求 */
+const readInlineImage = async (file: FileAttachment, signal: AbortSignal) => {
+  const blob = await loadInlineBlob(file)
+  if (!blob) {
+    return null
+  }
+  const source = new File([blob], file.name, { type: blob.type || file.mimeType || 'image/png' })
+  const resized = await resizeUploadImage(source, signal)
+  return { mediaType: resized.type || 'image/png', data: await readBase64(resized) }
 }
 
-/** 非 Files API 提供商：把会进入上下文的历史提问与本轮提问里的图片都内联 */
-const loadInlineFiles = async (request: Request, signal: AbortSignal): Promise<InlineFiles> => {
+/** PDF：原样转 base64；超过内联上限时跳过，避免整个请求超限 */
+const readInlineDocument = async (file: FileAttachment) => {
+  const blob = await loadInlineBlob(file)
+  if (!blob || blob.size > MAX_INLINE_DOCUMENT_SIZE_MB * 1024 * 1024) {
+    return null
+  }
+  return { mediaType: 'application/pdf', data: await readBase64(blob) }
+}
+
+/** 非 Files API 提供商：把会进入上下文的历史提问与本轮提问里的图片内联；允许时也内联 PDF */
+const loadInlineFiles = async (
+  request: Request,
+  signal: AbortSignal,
+  documents = false
+): Promise<InlineFiles> => {
   const inline = new Map<string, InlineFile>()
   const users = [...getContextRounds(request.history).map(([user]) => user), request.question]
   for (const user of users) {
     for (const file of user.files) {
-      if (!file.isImage || inline.has(file.id)) {
+      if (inline.has(file.id)) {
+        continue
+      }
+      const supported =
+        file.isImage || (documents && isPdf(file.name, file.mimeType))
+      if (!supported) {
         continue
       }
       throwIfAborted(signal)
       try {
-        const value = await readInlineFile(file, signal)
+        const value = file.isImage
+          ? await readInlineImage(file, signal)
+          : await readInlineDocument(file)
         if (value) {
           inline.set(file.id, value)
         }
@@ -1382,6 +1443,13 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
   const preset = isDeepSeekProvider(resolved?.provider)
   if (preset && !getSession(sessionId)?.title) {
     titleRequests.add(controller)
+  }
+  // 自定义提供商不请求服务端标题，用首条提问补一个本地标题
+  if (!preset && !request.prefix && !getSession(sessionId)?.title) {
+    const title = toLocalTitle(request.question)
+    if (title) {
+      renameSession(sessionId, title)
+    }
   }
   set((state) => ({ streaming: { ...state.streaming, [sessionId]: controller } }))
   startStream(sessionId)
@@ -1412,6 +1480,14 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
       return
     }
     const { provider, model } = resolved
+    // 自定义提供商在开启搜索且配置了 DeepSeek Key 时，用客户端工具循环替代服务端搜索。
+    let toolsEnabled =
+      !preset &&
+      Boolean(initial.search) &&
+      isSearchConfigured() &&
+      modelSupports(model, 'tools') &&
+      !request.prefix
+    let toolFallback = false
     for (let attempt = 0; ; attempt += 1) {
       /** 附件补齐前出错属于上传失败，请求还没有发出 */
       let preparing = true
@@ -1429,8 +1505,28 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         reply = { ...reply, latestReminder }
         updateReply(sessionId, reply)
         persist(sessionId)
-        const inlineFiles = preset ? undefined : await loadInlineFiles(prepared, controller.signal)
-        const messages = toRequestMessages(
+        const inlineDocuments =
+          !preset &&
+          provider.protocol === 'anthropic' &&
+          modelSupports(model, 'document')
+        const inlineFiles = preset
+          ? undefined
+          : await loadInlineFiles(prepared, controller.signal, inlineDocuments)
+        const system = toolsEnabled
+          ? [initial.systemPrompt, CLIENT_TOOL_SYSTEM_PROMPT].filter(Boolean).join('\n\n')
+          : (initial.systemPrompt ?? '')
+        // 引用编号跨工具轮次保持稳定：先沿用本轮已出现的搜索结果编号。
+        const sourceIndex = new Map<string, number>()
+        for (const block of reply.blocks) {
+          if (block.type === 'tool_result' && block.results) {
+            for (const result of block.results) {
+              if (!sourceIndex.has(result.url)) {
+                sourceIndex.set(result.url, sourceIndex.size + 1)
+              }
+            }
+          }
+        }
+        let messages = toRequestMessages(
           prepared.history,
           prepared.question,
           prepared.prefix,
@@ -1438,57 +1534,90 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           latestReminder,
           inlineFiles
         )
-        const events = streamChat(
-          { provider, apiKey: provider.apiKey },
-          {
-            model: model.id,
-            system: initial.systemPrompt ?? '',
-            messages,
-            thinking: initial.thinking ?? false,
-            search: preset && Boolean(initial.search),
-            options: initial.options ?? useSettings.getState().apiOptions,
-            safetyCheck: initial.safetyCheck ?? useSettings.getState().safetyCheck,
-            requestTitle: preset && titleRequests.has(controller),
-          },
-          controller.signal
-        )
-        const blockIndexes = new Map<number, number>()
-        for await (const event of events) {
-          receivedContent ||= event.type === 'content_block_start'
-          if (
-            event.type === 'message_delta' &&
-            (event.delta.stop_reason === 'end_turn' || event.delta.stop_reason === 'max_tokens') &&
-            event.delta.title?.trim() &&
-            titleRequests.has(controller) &&
-            !controller.signal.aborted &&
-            !get().importingHistory
-          ) {
-            const title = event.delta.title.trim()
-            updateSession(sessionId, (session) => (session.title ? session : { ...session, title }))
-            titleRequests.delete(controller)
+        for (let round = 0; ; round += 1) {
+          // 最后一轮不再声明工具，强制模型基于已有结果作答。
+          const allowTools = toolsEnabled && round < MAX_TOOL_ROUNDS
+          const events = streamChat(
+            { provider, apiKey: provider.apiKey },
+            {
+              model: model.id,
+              system,
+              messages,
+              thinking: initial.thinking ?? false,
+              search: preset && Boolean(initial.search),
+              clientTools: allowTools,
+              options: initial.options ?? useSettings.getState().apiOptions,
+              safetyCheck: initial.safetyCheck ?? useSettings.getState().safetyCheck,
+              requestTitle: preset && titleRequests.has(controller),
+            },
+            controller.signal
+          )
+          const blockIndexes = new Map<number, number>()
+          for await (const event of events) {
+            receivedContent ||= event.type === 'content_block_start'
+            if (
+              event.type === 'message_delta' &&
+              (event.delta.stop_reason === 'end_turn' ||
+                event.delta.stop_reason === 'max_tokens') &&
+              event.delta.title?.trim() &&
+              titleRequests.has(controller) &&
+              !controller.signal.aborted &&
+              !get().importingHistory
+            ) {
+              const title = event.delta.title.trim()
+              updateSession(sessionId, (session) =>
+                session.title ? session : { ...session, title }
+              )
+              titleRequests.delete(controller)
+            }
+            reply = applyEvent(reply, event, Date.now(), blockIndexes)
+            if (event.type === 'message_start') {
+              noteUsage(sessionId, event.message.usage)
+            } else if (event.type === 'message_delta') {
+              noteUsage(sessionId, event.usage)
+            } else if (event.type === 'content_block_delta') {
+              noteDelta(
+                sessionId,
+                event.delta.type === 'text_delta'
+                  ? event.delta.text
+                  : event.delta.type === 'thinking_delta'
+                    ? event.delta.thinking
+                    : ''
+              )
+            }
+            if (document.visibilityState === 'hidden') {
+              flush()
+            } else {
+              frame ||= requestAnimationFrame(flush)
+            }
           }
-          reply = applyEvent(reply, event, Date.now(), blockIndexes)
-          if (event.type === 'message_start') {
-            noteUsage(sessionId, event.message.usage)
-          } else if (event.type === 'message_delta') {
-            noteUsage(sessionId, event.usage)
-          } else if (event.type === 'content_block_delta') {
-            noteDelta(
-              sessionId,
-              event.delta.type === 'text_delta'
-                ? event.delta.text
-                : event.delta.type === 'thinking_delta'
-                  ? event.delta.thinking
-                  : ''
-            )
+          if (controller.signal.aborted) {
+            reply = settleReply(reply, 'stopped', Date.now())
+            break
           }
-          if (document.visibilityState === 'hidden') {
-            flush()
-          } else {
-            frame ||= requestAnimationFrame(flush)
+          const calls = allowTools ? pendingToolCalls(reply) : []
+          if (calls.length === 0) {
+            reply = settleReply(reply, 'done', Date.now())
+            break
           }
+          flush()
+          reply = await executeToolCalls(reply, calls, {
+            signal: controller.signal,
+            oriQuestion: prepared.question.content,
+            sourceIndex,
+          })
+          updateReply(sessionId, reply)
+          persist(sessionId)
+          // 带上本轮 assistant（含 tool_use）与工具结果，继续让模型作答。
+          messages = toRequestMessages(
+            prepared.history,
+            prepared.question,
+            reply,
+            initial.thinking ?? false,
+            latestReminder,
+            inlineFiles
+          )
         }
-        reply = settleReply(reply, 'done', Date.now())
         break
       } catch (error) {
         if (controller.signal.aborted) {
@@ -1503,6 +1632,12 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             retryable: isRetryableApiError(error),
           })
           break
+        }
+        // 自定义提供商不支持 tools 参数：关闭工具后按普通请求重发一次。
+        if (toolsEnabled && !receivedContent && !toolFallback && isToolsUnsupportedError(error)) {
+          toolsEnabled = false
+          toolFallback = true
+          continue
         }
         // 附件失效：重新补传后重发。收到过内容块（含丢弃的客户端工具）后不自动重发。
         if (

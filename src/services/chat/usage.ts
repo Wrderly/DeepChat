@@ -36,6 +36,14 @@ export const promptTokens = (usage: MessageUsage): number =>
   finite(usage.cache_creation_input_tokens) +
   finite(usage.cache_read_input_tokens)
 
+/** 一次回复可能包含多轮请求（工具循环），优先按轮累计；旧数据退回单轮 usage */
+const usageRounds = (message: AssistantMessage): MessageUsage[] =>
+  message.usageRounds && message.usageRounds.length > 0
+    ? message.usageRounds
+    : message.usage
+      ? [message.usage]
+      : []
+
 /** 当前分支的累计用量。 */
 export const sumUsage = (session: Session): UsageTotals => {
   let input = 0
@@ -43,13 +51,15 @@ export const sumUsage = (session: Session): UsageTotals => {
   let cacheRead = 0
   let output = 0
   for (const message of getVisibleMessages(session)) {
-    if (!isAssistant(message) || !message.usage) {
+    if (!isAssistant(message)) {
       continue
     }
-    input += finite(message.usage.input_tokens)
-    cacheWrite += finite(message.usage.cache_creation_input_tokens)
-    cacheRead += finite(message.usage.cache_read_input_tokens)
-    output += finite(message.usage.output_tokens)
+    for (const usage of usageRounds(message)) {
+      input += finite(usage.input_tokens)
+      cacheWrite += finite(usage.cache_creation_input_tokens)
+      cacheRead += finite(usage.cache_read_input_tokens)
+      output += finite(usage.output_tokens)
+    }
   }
   const prompt = input + cacheWrite + cacheRead
   return {

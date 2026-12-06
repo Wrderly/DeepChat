@@ -129,6 +129,7 @@ export type ModelRef = {
 | API 路径 | `apiPath` |
 | 密钥 | `apiKey` |
 | 是否校验密钥 | `authRequired`（默认 `true`；内置 DeepSeek 固定 `true`） |
+| Anthropic 扩展字段 | `anthropicCompat`（`standard` 默认 / `deepseek`；仅 Anthropic 协议） |
 | 模型列表 | `models[]` + `defaultModelId` |
 
 `apiPath` 允许带 query（如 Azure 的 `?api-version=2024-10-21`），拼接时保留。
@@ -306,10 +307,10 @@ const headers = {
 
 注意：`max_tokens` 在 Anthropic 协议里是**必填**。现在由服务端决定，自定义服务必须给值，因此引入 `DEFAULT_MAX_TOKENS = 4096`，并允许模型配置覆盖。
 
-`latest_reminder` 角色只有 DeepSeek 认。非预设时在适配器里把它从 `messages` 里摘掉，拼到 `system` 末尾：
+`latest_reminder` 角色只有 DeepSeek 认。非预设时在适配器里把它从 `messages` 里摘掉，并进紧随其后的用户消息。这样 system 前缀保持稳定，提醒只影响最后一条用户消息，缓存更容易命中；若没有后续用户消息，才退回拼到 `system` 末尾：
 
 ```ts
-const messages = preset === 'deepseek' ? request.messages : mergeReminderIntoSystem(request)
+const messages = preset === 'deepseek' ? request.messages : foldReminderIntoUser(request)
 ```
 
 ### 6.4 OpenAI 适配器（新增）
@@ -340,11 +341,12 @@ const messages = preset === 'deepseek' ? request.messages : mergeReminderIntoSys
 | `system: string` | `{ role: 'system', content }` |
 | user 纯文本 | `{ role: 'user', content }` |
 | user 含图片（inline 模式） | `content: [{type:'text'}, {type:'image_url', image_url:{url:'data:...'}}]` |
-| user 含文件块 | 直接丢弃并在发送前拦截（见 8.1） |
+| user 含文件块 | 图片转 `image_url`；文档丢弃（见 8.1） |
 | assistant `TextPart` | 拼成一个字符串 |
 | assistant `ThinkingPart` | 丢弃（无 signature 概念） |
 | assistant 服务端工具块 | 丢弃 |
-| `role: 'latest_reminder'` | 拼进 system 末尾 |
+| assistant 客户端 `tool_use` | `tool_calls` |
+| `role: 'latest_reminder'` | 并入紧随其后的用户消息 |
 | 续写 prefill | 仅当模型声明 `prefill` 能力时，作为最后一条 assistant 消息 |
 
 **事件映射（核心）**
@@ -354,7 +356,7 @@ const messages = preset === 'deepseek' ? request.messages : mergeReminderIntoSys
 | 首个 chunk（含 `id`/`model`） | `message_start` |
 | `delta.reasoning_content` 或 `delta.reasoning` | 首次：`content_block_start{thinking}`；随后 `thinking_delta` |
 | `delta.content` | 首次：`content_block_start{text}`；随后 `text_delta` |
-| `delta.tool_calls` | 忽略（v1 不渲染） |
+| `delta.tool_calls` | 聚合为 `tool_use` 块（客户端工具循环） |
 | `finish_reason` | `message_delta{stop_reason}` |
 | `usage.prompt_tokens` | `input_tokens` |
 | `usage.completion_tokens` | `output_tokens` |
@@ -372,15 +374,20 @@ const messages = preset === 'deepseek' ? request.messages : mergeReminderIntoSys
 | SSE 流式 | ✓ | ✓ | ✓ |
 | 思考块 | ✓ | 服务端返回才有 | `reasoning_content` 映射 |
 | 图片输入 | Files API | base64 / url | `image_url` data URL |
-| 文档输入 | Files API | ✗ | ✗ |
-| 智能搜索 | ✓ | ✗ | ✗ |
-| 链接读取 | ✓ | ✗ | ✗ |
-| 服务端标题 | ✓ | ✗（本地截断） | ✗（本地截断） |
-| `latest_reminder` 角色 | ✓ | 并入 system | 并入 system |
+| 文档输入 | Files API | PDF 内联（需 `document`） | ✗ |
+| 工具调用 | ✓ | 需模型声明 `tools` | 需模型声明 `tools` |
+| 智能搜索 | ✓（服务端工具） | ✓（客户端工具）* | ✓（客户端工具）* |
+| 链接读取 | ✓（服务端工具） | ✓（客户端工具）* | ✓（客户端工具）* |
+| 服务端标题 | ✓ | ✗（首条提问本地截断） | ✗（首条提问本地截断） |
+| `latest_reminder` 角色 | ✓ | 并入用户消息 | 并入用户消息 |
 | 续写（prefill） | ✓ | ✓ | 需显式开启 |
-| 语音 ASR/TTS | ✓ | ✗ | ✗ |
+| 语音 ASR/TTS | ✓（内置 Key） | ✓（内置 Key） | ✓（内置 Key） |
 
 UI 一律读这张表决定开关的可见性/禁用态，不在组件里散落 `preset === 'deepseek'` 判断。
+
+`*` 自定义提供商的联网能力由客户端工具循环实现：请求里声明 `web_search` / `read_url` 两个客户端工具，模型返回 `tool_use` 后由客户端调用 DeepSeek 独立接口 `/v1/tools/search` 与 `/v1/tools/fetch`，把结果作为 `tool_result` 回传，直到模型给出最终回答。它固定使用内置 DeepSeek 提供商的 Key（未配置时开关隐藏），按次计费（成功请求 5 元/1000 次），与当前模型无关；模型本身必须声明 `tools` 能力（Anthropic `tools` / OpenAI `tools`+`tool_calls`）。预设仍走服务端的 `deepseek_web_search` / `deepseek_read_url`，两者互斥。
+
+**Anthropic 扩展字段**：自定义 Anthropic 提供商默认按标准 Anthropic 发送——思考开启时发 `thinking:{type:'enabled',budget_tokens}`（按强度档位映射，并保证 `max_tokens > budget_tokens`），不发送 `output_config`；只有把「Anthropic 扩展字段」设为「DeepSeek 兼容」时才发送 `thinking:{type:'enabled'|'disabled'}` 与 `output_config.effort`，供 DeepSeek 中转/代理使用。内置预设固定走 DeepSeek 扩展。
 
 ### 6.6 错误归一
 
@@ -433,9 +440,10 @@ session.model?: { providerId, modelId, ... }
 
 2. **inline（自定义 Anthropic / OpenAI）**
    添加附件时**不上传**，直接把本地 blob 标记为 `done`。发送时从 IndexedDB 读出、复用 `resizeUploadImage` 压缩，转 base64 内联：
-   - Anthropic：`{ type:'image', source:{ type:'base64', media_type, data } }`
+   - Anthropic 图片：`{ type:'image', source:{ type:'base64', media_type, data } }`
+   - Anthropic 文档：仅 PDF，`{ type:'document', source:{ type:'base64', media_type:'application/pdf', data } }`，要求模型声明 `document` 能力且文件 ≤ 32MB（`MAX_INLINE_DOCUMENT_SIZE_MB`），否则附件入口直接报错。
    - OpenAI：`{ type:'image_url', image_url:{ url:'data:${mime};base64,...' } }`
-   文档类（PDF/Word/PPT）在 inline 模式下直接拒绝并提示「当前模型不支持文档，仅支持图片」。
+   Word/PPT 等非 PDF 文档在 inline 模式下没有传输通道：入口按能力拦截并提示「仅可发送图片或 PDF」，OpenAI 适配器也仍会丢弃文档块。
 
 3. **none**
    附件按钮禁用。
@@ -444,15 +452,21 @@ session.model?: { providerId, modelId, ... }
 
 ### 8.2 语音
 
-`speech.ts` 的 ASR/TTS 接口是 DeepSeek 专属。规则：
+`speech.ts` 的 ASR/TTS 接口是 DeepSeek 专属，固定使用内置 DeepSeek 提供商的 Key，与会话模型无关：
 
-- 当前会话模型属于 `preset === 'deepseek'` → 语音可用；
-- 否则隐藏录音按钮、禁用「朗读」；
+- 已配置内置 Key：任意提供商会话都可录音与朗读；
+- 未配置：点击录音跳转「模型服务」，朗读报错并提示；
 - 设置页的「朗读音色」仅在存在 DeepSeek 提供商时显示。
 
 ### 8.3 搜索 / 链接读取
 
-`serverTools()` 只在预设下注入；`thinking` 开关按模型能力显示。非预设时「智能搜索」整项隐藏，避免用户打开后请求 400。
+`serverTools()` 只在预设下注入（`deepseek_web_search` / `deepseek_read_url`，DeepSeek 服务端执行）。自定义提供商改用客户端工具循环：
+
+- 开启「智能搜索」、已配置内置 DeepSeek Key 且模型声明 `tools` 时，`streamReply` 在请求里声明 `web_search` / `read_url`（`src/services/api/tools.ts`）。预设不声明客户端工具，两边互斥；模型未声明 `tools` 时搜索开关禁用并提示。
+- 模型返回 `tool_use` / `tool_calls` 后，`src/services/chat/tools.ts` 调 `src/services/search.ts` 的 `searchWeb` / `fetchPage`，把带编号的结果作为 `tool_result` 追加到回复块并回传；最多 4 轮工具往返，最后一轮不再声明工具，强制模型基于结果作答。同一轮最多并发 4 个工具；搜索/抓取对 408、429、5xx 重试 2 次（退避 400ms、1200ms），引用编号仍按调用顺序分配。
+- 搜索结果按 URL 编号（`[citation:N]`），编号与界面来源列表一致；`read_url` 的正文截断到 12000 字符。
+- 历史里的工具往返在请求时展开为 assistant `tool_use` → user `tool_result` 序列；导出为 `TOOL_SEARCH` / `TOOL_OPEN` 片段，并额外携带 `client_tool`（原始 id / 入参 / 回传内容 / 状态）。导入时据此还原成客户端 `tool_call` + `tool_result` 块，继续参与模型上下文；没有 `client_tool` 的旧归档仍按服务端工具步骤展示。
+- 未配置 DeepSeek Key 时开关隐藏；提供商不支持 `tools` 参数时自动回退为普通请求一次。
 
 ## 9. UI
 
@@ -493,17 +507,18 @@ session.model?: { providerId, modelId, ... }
 | API 路径 | 文本框 | 以 `/` 开头 |
 | 密钥 | 密码框 + 显示切换 | 可为空（先存后填）；需要密钥且为空时，发送前引导到「模型服务」 |
 | 需要 API Key | 复选框（仅自定义提供商） | 取消后允许空密钥；密钥为空时不带认证头。内置提供商不显示且固定为需要 |
-| 模型列表 | 行式编辑器 | 至少 1 个；ID 必填且不重复 |
+| Anthropic 扩展字段 | `Select`（仅自定义 Anthropic） | `standard`（默认）/ `deepseek`；官方 Anthropic 与严格网关选 standard。旧数据缺失该字段且域名是 `api.deepseek.com` 时自动按 `deepseek` 处理 |
+| 模型列表 | 行式编辑器 | 保存时至少 1 个；ID 必填且不重复（拉取模型列表时允许为空） |
 | 默认模型 | `Select` | 只能是列表内项 |
 | 高级 | 折叠：额外请求头 / 额外请求体 / 默认 max_tokens | JSON 合法性 |
 
 模型行：
 
 ```
-[deepseek-flash        ] [DeepSeek Flash      ] [思考][图片][文档] [×]
+[deepseek-flash        ] [DeepSeek Flash      ] [思考][工具][图片][文档] [×]
 ```
 
-「从服务端拉取模型」按钮：`GET {baseUrl}/v1/models`（OpenAI）或 `/v1/models`（Anthropic），把返回的 `id` 批量填入，名称默认同 ID。失败不阻塞，提示「无法拉取，请手动填写」。
+「从服务端拉取模型」按钮：`GET {baseUrl}/v1/models`（OpenAI）或 `/v1/models`（Anthropic），把返回的 `id` 批量填入，名称默认同 ID。它只校验连接字段（域名/路径），因此**新建的零模型提供商也能直接拉取**。失败不阻塞，提示「无法拉取，请手动填写」。拉取到的模型默认勾选「工具」；模型不支持时发送层会自动回退一次。升级时旧的自定义模型也会一次性补上 `tools` 与 `vision`：前者避免搜索开关突然禁用，后者保持已有图片会话可用；之后新建的模型按用户勾选处理。
 
 「验证密钥」按钮复用 `useApiKeyForm` 的交互：成功 → 绿色「连接正常」；失败 → 按 `classifyStatus` 显示 401/402/429/网络错误。**验证不是保存的前置条件**，很多自建服务没有 `/models`。
 
@@ -524,10 +539,10 @@ session.model?: { providerId, modelId, ... }
 | 控件 | 条件 |
 | --- | --- |
 | 深度思考 | 模型含 `thinking` |
-| 智能搜索 | 提供商为 DeepSeek 预设 |
-| 附件（图片） | 模型含 `vision` |
-| 附件（文档） | 模型含 `document` |
-| 语音输入 / 朗读 | DeepSeek 预设且已配 Key |
+| 智能搜索 | 预设，或（已配置内置 Key 且模型含 `tools`）；未声明 `tools` 时开关禁用 |
+| 附件（图片） | 模型含 `vision`；未声明时入口拒绝并提示，发送前再兜底检查一次 |
+| 附件（文档） | 预设走 Files API；自定义 Anthropic 且模型含 `document`（仅 PDF，≤32MB） |
+| 语音输入 / 朗读 | 已配置内置 DeepSeek Key（与会话模型无关） |
 | 续写 | 模型含 `prefill` |
 
 ## 10. 安全
@@ -625,17 +640,17 @@ session.model?: { providerId, modelId, ... }
 | 密钥明文 | localStorage 可被 XSS 读取 | 与现状一致；不新增日志、不进导出 |
 | 迁移失败 | 旧 Key 丢失会让用户以为数据没了 | 迁移只读不删旧键；失败时仍允许手动添加提供商 |
 
-## 15. 实现状态（2026-11-22）
+## 15. 实现状态（2026-12-06）
 
-阶段 1–4 已全部落地：`src/services/providers/*`（类型、常量、存储、选择）、`src/services/api/{adapter,chat,anthropic,convert,openai}.ts`、设置页「模型服务」分组（`ProviderSection` / `ProviderEditor`）、输入框 `ModelPicker`、能力门控（深度思考按模型能力、搜索仅内置 DeepSeek、非预设附件仅图片 base64）、会话 `Session.model` 快照与消息 `AssistantMessage.model` 快照。
+阶段 1–4 已全部落地：`src/services/providers/*`（类型、常量、存储、选择）、`src/services/api/{adapter,chat,anthropic,convert,openai}.ts`、设置页「模型服务」分组（`ProviderSection` / `ProviderEditor`）、输入框 `ModelPicker`、能力门控（深度思考、工具、文档按模型能力；搜索在预设与自定义提供商下都可用；非预设附件按图片/PDF 内联）、会话 `Session.model` 快照与消息 `AssistantMessage.model` 快照。模型能力新增 `tools`；提供商新增 `anthropicCompat`（`standard` / `deepseek`）。
 
 **破坏性变更**：按 m00168 的决定不做旧数据迁移。localStorage 前缀统一为 `deepchat:`（提供商列表 `deepchat:providers`），IndexedDB 库名统一为 `deepchat`；旧的 `deepseek-chat` 数据直接忽略。
 
 **与原设计的差异**：
 
-- 非预设提供商统一走「无 Files API」的图片 base64 内联；文档附件在 OpenAI 协议下不发送，Anthropic 协议下若模型声明 document 能力则以 file 块发送。
-- 语音输入、朗读、智能搜索、链接阅读、自动标题始终使用内置 DeepSeek 提供商的 Key，不受当前会话模型影响。
+- 非预设提供商统一走「无 Files API」的内联：图片 base64；Anthropic 协议下若模型声明 `document`，PDF 也以 base64 `document` 块发送（≤32MB）。Word/PPT 等其它文档由入口拦截并提示，OpenAI 适配器仍会丢弃文档块。
+- 语音输入、朗读使用内置 DeepSeek 提供商的 Key；自动标题在预设下走服务端 `title`，自定义提供商按首条提问本地截断；联网搜索/链接读取在预设下用服务端工具，在自定义提供商下用客户端工具循环（同样使用内置 Key，且要求模型声明 `tools`）。
 - 删除提供商后，指向它的本地选择与会话快照在读取时回退到默认模型；续写/重新生成若模型不可用，回复提示 `replyModelUnavailable`。
-- 结构化输出（`output_config`）、prefill 续写在非预设提供商下不发或降级为普通消息。
+- 思考强度：自定义 Anthropic 默认走标准模式（`thinking.budget_tokens`，不发送 `output_config`）；只有 `anthropicCompat: 'deepseek'` 才发送 `thinking:{type:'disabled'}` 与 `output_config`。OpenAI 仍发送 `reasoning_effort`。prefill 续写在自定义 Anthropic 下可用，OpenAI 需模型声明 `prefill` 能力。
 
-**验收**：第 2–8 项已人工过一遍（新增 OpenAI 兼容提供商、切换模型、设为默认、删除回落、非 DeepSeek 下搜索隐藏、无 Key 时打开「模型服务」）；`pnpm type`、`pnpm lint`、`pnpm build` 均通过。
+**验收**：第 2–8 项已人工过一遍（新增 OpenAI 兼容提供商、切换模型、设为默认、删除回落、非 DeepSeek 下搜索改为客户端工具、无 Key 时打开「模型服务」）；`pnpm type`、`pnpm lint`、`pnpm build` 均通过。
