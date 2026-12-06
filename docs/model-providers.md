@@ -97,6 +97,8 @@ export type ModelProvider = {
   /** 例如 /anthropic/v1/messages、/v1/chat/completions */
   apiPath: string
   apiKey: string
+  /** 服务端是否校验密钥；本地/内网服务可设为 false，空密钥时不发送认证头 */
+  authRequired: boolean
   preset: ProviderPreset
   models: ProviderModel[]
   defaultModelId: string | null
@@ -126,6 +128,7 @@ export type ModelRef = {
 | API 域名 | `baseUrl` |
 | API 路径 | `apiPath` |
 | 密钥 | `apiKey` |
+| 是否校验密钥 | `authRequired`（默认 `true`；内置 DeepSeek 固定 `true`） |
 | 模型列表 | `models[]` + `defaultModelId` |
 
 `apiPath` 允许带 query（如 Azure 的 `?api-version=2024-10-21`），拼接时保留。
@@ -258,13 +261,20 @@ const joinUrl = (baseUrl: string, apiPath: string) =>
 - `apiPath` 必须以 `/` 开头（自动补），不允许 `//`；
 - 非 `https` 且 host 不是 `localhost` / `127.0.0.1` 时给出黄色警告（仍允许保存，局域网自建服务是真实场景）。
 
+无密钥服务：自定义提供商可关闭 `authRequired`（编辑器里的「此服务需要 API Key」）。关闭后
+`isProviderReady(provider)` 把空密钥视为可用，发送前不再跳转「模型服务」；密钥为空时请求头里也不带
+`Authorization` / `x-api-key`。内置 DeepSeek 始终需要密钥，存储归一化与更新入口都会强制
+`authRequired: true`。发送前的检查使用**实际选中的模型**，而不是全局默认模型，避免一个提供商
+有密钥就放行另一个缺密钥的提供商。
+
 ### 6.3 Anthropic 适配器
 
 由现有 `client.ts` 的 `streamMessage` 抽出，唯一变化是把常量换成参数：
 
 ```ts
 const headers = {
-  'x-api-key': apiKey,
+  // authRequired=false 且留空时不发送认证头，兼容不校验密钥的本地服务
+  ...(apiKey ? { 'x-api-key': apiKey } : {}),
   'anthropic-version': '2023-06-01',
   // 浏览器直连 Anthropic 官方必需；其他兼容服务会忽略
   'anthropic-dangerous-direct-browser-access': 'true',
@@ -481,7 +491,8 @@ session.model?: { providerId, modelId, ... }
 | 名称 | 文本框 | 必填，≤40 字 |
 | API 域名 | 文本框 | URL 合法、http(s) |
 | API 路径 | 文本框 | 以 `/` 开头 |
-| 密钥 | 密码框 + 显示切换 | 可为空（先存后填） |
+| 密钥 | 密码框 + 显示切换 | 可为空（先存后填）；需要密钥且为空时，发送前引导到「模型服务」 |
+| 需要 API Key | 复选框（仅自定义提供商） | 取消后允许空密钥；密钥为空时不带认证头。内置提供商不显示且固定为需要 |
 | 模型列表 | 行式编辑器 | 至少 1 个；ID 必填且不重复 |
 | 默认模型 | `Select` | 只能是列表内项 |
 | 高级 | 折叠：额外请求头 / 额外请求体 / 默认 max_tokens | JSON 合法性 |
@@ -524,6 +535,7 @@ session.model?: { providerId, modelId, ... }
 1. **密钥仍存 localStorage**。浏览器直连模型没有更安全的方案；UI 只展示掩码，编辑时才回填。
 2. **导出不包含密钥**。`toArchive.ts` 只导出会话，天然满足；新增字段时不要顺手带上 `apiKey`。
 3. **http 警告**：非 localhost 的 `http://` 地址在编辑器里常驻黄条「密钥将以明文通过 HTTP 传输」。
+   关闭 `authRequired` 只是允许空密钥；密钥为空时请求不发送认证头。这不改变明文存储与传输的既有边界，只应对可信的本地/内网服务使用。
 4. **CORS 提示**：编辑器的说明文案里写明「浏览器直连需要服务端允许跨域；官方 OpenAI 接口不允许浏览器直连，请使用支持 CORS 的中转服务」。Anthropic 官方需要 `anthropic-dangerous-direct-browser-access`，适配器已默认带上。
 5. **不记录请求体日志**，避免密钥/隐私进控制台。
 

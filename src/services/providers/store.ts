@@ -10,6 +10,7 @@ type ProvidersState = {
 /** 新建/编辑时由 UI 提供的字段；id、preset、createdAt 由 store 维护 */
 export type ProviderInput = Pick<ModelProvider, 'name' | 'protocol' | 'baseUrl' | 'apiPath'> & {
   apiKey?: string
+  authRequired?: boolean
   models?: ProviderModel[]
   defaultModelId?: string | null
   extraHeaders?: Record<string, string>
@@ -63,6 +64,11 @@ const normalizeProvider = (value: unknown): ModelProvider | null => {
     baseUrl: typeof provider.baseUrl === 'string' ? provider.baseUrl : '',
     apiPath: typeof provider.apiPath === 'string' ? provider.apiPath : '',
     apiKey: typeof provider.apiKey === 'string' ? provider.apiKey : '',
+    // 旧数据没有该字段时按需要密钥处理；内置提供商不允许关闭鉴权
+    authRequired:
+      provider.preset === 'deepseek' || provider.id === DEEPSEEK_PROVIDER_ID
+        ? true
+        : provider.authRequired !== false,
     preset: provider.preset === 'deepseek' ? 'deepseek' : 'custom',
     models,
     defaultModelId:
@@ -117,6 +123,9 @@ export const useProviders = create<ProvidersState>(read)
 
 const current = () => useProviders.getState()
 
+const providerReady = (provider: ModelProvider): boolean =>
+  !provider.authRequired || Boolean(provider.apiKey)
+
 const withDefault = (models: ProviderModel[], defaultModelId: string | null): string | null =>
   defaultModelId && models.some((model) => model.id === defaultModelId)
     ? defaultModelId
@@ -131,6 +140,7 @@ export const createProvider = (input: ProviderInput): ModelProvider => {
     baseUrl: input.baseUrl.trim(),
     apiPath: input.apiPath.trim(),
     apiKey: input.apiKey ?? '',
+    authRequired: input.authRequired !== false,
     preset: 'custom',
     models,
     defaultModelId: withDefault(models, input.defaultModelId ?? null),
@@ -142,14 +152,23 @@ export const createProvider = (input: ProviderInput): ModelProvider => {
 
 export const addProvider = (provider: ModelProvider) => {
   const state = current()
+  const currentDefault = state.items.find((item) => item.id === state.defaultProviderId)
+  // 当前默认提供商还缺密钥时，直接让新加的可用提供商接管，避免刚配置完仍被带去填旧密钥
+  const currentReady = currentDefault ? providerReady(currentDefault) : false
+  const addedReady = providerReady(provider)
   write({
     items: [...state.items, provider],
-    defaultProviderId: state.defaultProviderId ?? provider.id,
+    defaultProviderId:
+      state.defaultProviderId === null || (!currentReady && addedReady)
+        ? provider.id
+        : state.defaultProviderId,
   })
 }
 
 export const updateProvider = (id: string, update: (provider: ModelProvider) => ModelProvider) => {
   const state = current()
+  const previous = state.items.find((provider) => provider.id === id)
+  const wasReady = previous ? providerReady(previous) : false
   const items = state.items.map((provider) => {
     if (provider.id !== id) {
       return provider
@@ -160,11 +179,24 @@ export const updateProvider = (id: string, update: (provider: ModelProvider) => 
       ...next,
       id: provider.id,
       preset: provider.preset,
+      authRequired:
+        provider.preset === 'deepseek' || provider.id === DEEPSEEK_PROVIDER_ID
+          ? true
+          : next.authRequired !== false,
       models,
       defaultModelId: withDefault(models, next.defaultModelId),
     }
   })
-  write({ items, defaultProviderId: state.defaultProviderId })
+  const currentDefault = items.find((provider) => provider.id === state.defaultProviderId)
+  const currentReady = currentDefault ? providerReady(currentDefault) : false
+  const updated = items.find((provider) => provider.id === id)
+  const updatedReady = updated ? providerReady(updated) : false
+  // 把提供商改成可用（例如填了密钥或取消“需要 API Key”）时，如果默认项仍不可用，让它接管
+  write({
+    items,
+    defaultProviderId:
+      !currentReady && updatedReady && !wasReady ? id : state.defaultProviderId,
+  })
 }
 
 /** 内置提供商不允许删除，返回是否真的删除了 */

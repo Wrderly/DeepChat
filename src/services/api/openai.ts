@@ -37,7 +37,7 @@ export async function* streamOpenAI(
   const body = toOpenAIBody(chatRequest, chatRequest.model, target.provider.extraBody)
   const url = joinUrl(target.provider.baseUrl, target.provider.apiPath)
   const headers: Record<string, string> = {
-    Authorization: `Bearer ${target.apiKey}`,
+    ...(target.apiKey ? { Authorization: `Bearer ${target.apiKey}` } : {}),
     'content-type': 'application/json',
     accept: 'text/event-stream',
     ...target.provider.extraHeaders,

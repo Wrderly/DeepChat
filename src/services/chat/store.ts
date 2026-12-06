@@ -18,6 +18,7 @@ import {
 import {
   defaultModelRef,
   isDeepSeekProvider,
+  isProviderReady,
   modelSupports,
   resolveModel,
   sessionModelRef,
@@ -670,7 +671,7 @@ export const setSessionModel = (sessionId: string, model: ModelRef) => {
 /**
  * 提交指定会话的最新草稿；null 表示新建会话。
  * options、safetyCheck、systemPrompt、model 只在新建会话时写入，作为该会话第一条消息的初始设置；
- * 已有会话传入 model 时同时更新会话选择的模型。
+ * 已有会话未传 model 时沿用会话选择的模型（失效时退回全局默认），传入 model 时同时更新会话选择。
  * 同步接收成功才清空草稿，附件原件由会话接管；保存失败仍通过保存入口重试。
  */
 export const sendMessage = (
@@ -696,7 +697,12 @@ export const sendMessage = (
   ) {
     return false
   }
-  const requested = model === undefined ? defaultModelRef() : model
+  const requested =
+    model === undefined
+      ? sessionId === null
+        ? defaultModelRef()
+        : sessionModelRef(getSession(sessionId))
+      : model
   if (requested === null) {
     return false
   }
@@ -1395,7 +1401,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
       })
       return
     }
-    if (!resolved.provider.apiKey) {
+    if (!isProviderReady(resolved.provider)) {
       reply = settleReply(reply, 'error', Date.now(), {
         kind: 'http',
         message: '',

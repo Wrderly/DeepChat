@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import { useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import { PROTOCOL_DEFAULTS } from '../../services/providers/constants.js'
+import { isProviderReady } from '../../services/providers/select.js'
 import {
   createProvider,
   isBuiltinProvider,
@@ -24,9 +25,9 @@ export const ProviderSection = () => {
   const [focusApiKey, setFocusApiKey] = useState(false)
   const [removing, setRemoving] = useState<ModelProvider | null>(null)
 
-  // 默认提供商没有密钥时，说明用户还没法发消息，给出一次性引导
+  // 默认提供商需要密钥但尚未填写时，说明用户还没法发消息，给出一次性引导
   const defaultProvider = items.find((provider) => provider.id === defaultProviderId) ?? items[0]
-  const needsApiKey = defaultProvider ? !defaultProvider.apiKey : false
+  const needsApiKey = defaultProvider ? !isProviderReady(defaultProvider) : false
 
   const add = () => {
     setFocusApiKey(false)
@@ -54,6 +55,7 @@ export const ProviderSection = () => {
             <span className={styles.guideDescription}>
               {t('providerGuideDescription', { name: defaultProvider.name })}
             </span>
+            <span className={styles.guideDescription}>{t('providerGuideLocalHint')}</span>
           </div>
           <Button
             size="s"
@@ -85,6 +87,9 @@ export const ProviderSection = () => {
                   {builtin ? (
                     <span className={styles.badge}>{t('providerBuiltinBadge')}</span>
                   ) : null}
+                  {provider.authRequired ? null : (
+                    <span className={styles.badge}>{t('providerApiKeyNotRequired')}</span>
+                  )}
                   {isDefault ? (
                     <span className={clsx(styles.badge, styles.badgeDefault)}>
                       {t('providerDefaultBadge')}
@@ -96,7 +101,7 @@ export const ProviderSection = () => {
                 {provider.baseUrl}
                 {provider.apiPath} · {t('providerModelCount', { count: provider.models.length })}
               </div>
-              {provider.apiKey ? null : (
+              {isProviderReady(provider) ? null : (
                 <div className={styles.cardMeta}>{t('providerApiKeyRequired')}</div>
               )}
               <div className={styles.cardActions}>

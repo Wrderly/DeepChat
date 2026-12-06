@@ -33,6 +33,7 @@ export const createDeepSeekProvider = (apiKey = ''): ModelProvider => ({
   baseUrl: API_ORIGIN,
   apiPath: '/anthropic/v1/messages',
   apiKey,
+  authRequired: true,
   preset: 'deepseek',
   models: DEEPSEEK_MODELS.map((model) => ({ ...model, capabilities: [...model.capabilities] })),
   defaultModelId: DEEPSEEK_MODELS[0]?.id ?? null,

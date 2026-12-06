@@ -15,14 +15,20 @@ export const providerModelsUrl = (provider: ModelProvider): string => {
 }
 
 const authHeaders = (provider: ModelProvider): Record<string, string> => {
-  if (provider.id === DEEPSEEK_PROVIDER_ID || provider.protocol === 'openai') {
-    return { Authorization: `Bearer ${provider.apiKey}` }
+  const headers: Record<string, string> = {}
+  // 本地/内网服务可能不校验密钥：为空时不发送认证头，避免被空 Bearer 拒绝
+  if (provider.apiKey) {
+    if (provider.id === DEEPSEEK_PROVIDER_ID || provider.protocol === 'openai') {
+      headers.Authorization = `Bearer ${provider.apiKey}`
+    } else {
+      headers['x-api-key'] = provider.apiKey
+    }
   }
-  return {
-    'x-api-key': provider.apiKey,
-    'anthropic-version': '2023-06-01',
-    'anthropic-dangerous-direct-browser-access': 'true',
+  if (provider.id !== DEEPSEEK_PROVIDER_ID && provider.protocol === 'anthropic') {
+    headers['anthropic-version'] = '2023-06-01'
+    headers['anthropic-dangerous-direct-browser-access'] = 'true'
   }
+  return headers
 }
 
 /**

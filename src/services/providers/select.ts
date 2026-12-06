@@ -23,6 +23,10 @@ export const modelSupports = (
 export const isDeepSeekProvider = (provider: ModelProvider | null | undefined): boolean =>
   provider?.preset === 'deepseek' || provider?.id === DEEPSEEK_PROVIDER_ID
 
+/** 提供商是否可以直接发请求：不校验密钥的本地服务，或已经填写了密钥 */
+export const isProviderReady = (provider: ModelProvider | null | undefined): boolean =>
+  provider ? !provider.authRequired || Boolean(provider.apiKey) : false
+
 export const toModelRef = (provider: ModelProvider, model: ProviderModel): ModelRef => ({
   providerId: provider.id,
   modelId: model.id,
@@ -51,7 +55,7 @@ export const defaultModelRef = (): ModelRef | null => {
   const { items, defaultProviderId } = useProviders.getState()
   const provider =
     items.find((item) => item.id === defaultProviderId) ??
-    items.find((item) => item.apiKey) ??
+    items.find((item) => isProviderReady(item)) ??
     items[0]
   if (!provider) {
     return null

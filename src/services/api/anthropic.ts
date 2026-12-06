@@ -88,7 +88,7 @@ export async function* streamAnthropic(
   }
 
   const headers: Record<string, string> = {
-    'x-api-key': target.apiKey,
+    ...(target.apiKey ? { 'x-api-key': target.apiKey } : {}),
     'content-type': 'application/json',
     accept: 'text/event-stream',
     // Anthropic 官方要求版本头与浏览器直连开关；其他兼容服务会忽略未知头

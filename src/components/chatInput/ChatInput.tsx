@@ -175,11 +175,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     if (files.length === 0 || useChatStore.getState().importingHistory) {
       return
     }
-    if (!ensureChatReady() || !active) {
-      return
-    }
-    if (!active.provider.apiKey) {
-      openSettings('providers')
+    if (!ensureChatReady(activeRef) || !active) {
       return
     }
     const error = addDraftFiles(sessionId, files, {
@@ -203,11 +199,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     if (useChatStore.getState().importingHistory) {
       return
     }
-    if (!ensureChatReady() || !active) {
-      return
-    }
-    if (!active.provider.apiKey) {
-      openSettings('providers')
+    if (!ensureChatReady(activeRef) || !active) {
       return
     }
     // 附件已满时不开选择器：相册和拍照至少会再加一张，直接给出与文件入口一致的提示
@@ -233,7 +225,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     void pickFromSystem(takePhoto)
   }
   const openFilePicker = () => {
-    if (ensureChatReady()) {
+    if (ensureChatReady(activeRef)) {
       fileInputRef.current?.click()
     }
   }
@@ -242,13 +234,12 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
       if (useChatStore.getState().importingHistory) {
         return
       }
-      if (!active?.provider.apiKey) {
-        openSettings('providers')
+      if (!ensureChatReady(activeRef) || !active) {
         return
       }
       retryDraftAttachment(sessionId, id, active.provider.apiKey)
     },
-    [sessionId, active?.provider.apiKey]
+    [sessionId, activeRef, active]
   )
   const removeFile = useCallback(
     (id: string) => {
@@ -301,7 +292,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     }
     // 文本与上传完成态由提交动作读取最新快照，不使用上一次渲染的草稿。
     if (
-      !ensureChatReady() ||
+      !ensureChatReady(activeRef) ||
       !sendMessage(
         sessionId,
         options,
@@ -488,7 +479,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
                   tooltip={t('uploadAttachments')}
                   disabled={importingHistory}
                   onClick={() => {
-                    if (ensureChatReady()) {
+                    if (ensureChatReady(activeRef)) {
                       toggle()
                     }
                   }}

@@ -62,6 +62,7 @@ type Draft = {
   baseUrl: string
   apiPath: string
   apiKey: string
+  authRequired: boolean
   models: ProviderModel[]
   defaultModelId: string | null
   extraHeaders: string
@@ -90,6 +91,7 @@ export const ProviderEditor = ({
     baseUrl: initial.baseUrl,
     apiPath: initial.apiPath,
     apiKey: initial.apiKey,
+    authRequired: builtin ? true : initial.authRequired,
     models: initial.models.map((model) => ({
       ...model,
       capabilities: [...model.capabilities],
@@ -193,6 +195,7 @@ export const ProviderEditor = ({
       baseUrl: rawUrl,
       apiPath,
       apiKey: draft.apiKey.trim(),
+      authRequired: builtin ? true : draft.authRequired,
       models,
       defaultModelId:
         draft.defaultModelId && models.some((model) => model.id === draft.defaultModelId)
@@ -341,11 +344,26 @@ export const ProviderEditor = ({
             className={styles.input}
             type="password"
             value={draft.apiKey}
-            placeholder={t('providerApiKeyPlaceholder')}
+            placeholder={t(
+              draft.authRequired ? 'providerApiKeyPlaceholder' : 'providerApiKeyOptionalPlaceholder'
+            )}
             autoComplete="off"
             onChange={(event) => update({ apiKey: event.target.value })}
           />
         </label>
+        {!builtin ? (
+          <div className={styles.field}>
+            <label className={styles.capability}>
+              <input
+                type="checkbox"
+                checked={draft.authRequired}
+                onChange={(event) => update({ authRequired: event.target.checked })}
+              />
+              {t('providerAuthRequired')}
+            </label>
+            <span className={styles.hint}>{t('providerAuthRequiredHint')}</span>
+          </div>
+        ) : null}
         <div className={styles.field}>
           <span className={styles.fieldLabel}>{t('providerModels')}</span>
           <div className={styles.models}>

@@ -24,6 +24,10 @@ export const describeReply = (reply: AssistantMessage): Notice | null => {
       localMessage && isTranslationKey(localMessage.key)
         ? translate(localMessage.key, localMessage.params)
         : reply.error.message
+    // 重新生成等入口没有走发送前的检查，缺密钥时给出同样的「去填写」入口
+    if (localMessage?.key === 'replyApiKeyMissing') {
+      return { text: message || translate('replyApiKeyMissing'), action: 'apiKey' }
+    }
     // 历史补传错误刷新后仍需说明原因，恢复沿用附件卡片或重新生成。
     if (kind === 'upload') {
       return { text: message || translate('uploadFileStatusFailed') }

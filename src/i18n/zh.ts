@@ -245,10 +245,17 @@ export const zh = {
   providerApiPathPlaceholder: '/v1/chat/completions',
   providerApiKey: 'API Key',
   providerApiKeyPlaceholder: '粘贴密钥',
+  providerApiKeyOptionalPlaceholder: '可留空（服务不校验密钥）',
   providerApiKeyRequired: '尚未填写 API Key。',
+  providerApiKeyNotRequired: '无需 API Key',
+  providerAuthRequired: '此服务需要 API Key',
+  providerAuthRequiredHint:
+    '本地或内网推理服务通常不校验密钥；取消勾选后可留空，留空时不发送认证头。',
   providerGuideTitle: '还差一步就能开始对话',
   providerGuideDescription:
     '为「{name}」填写 API Key，或添加一个自己的提供商；之后可在输入框里随时切换模型。',
+  providerGuideLocalHint:
+    '使用本地或内网服务？添加或编辑自定义提供商，并取消「此服务需要 API Key」即可。',
   providerGuideAction: '填写 API Key',
   providerModelsFetched: '已拉取 {count} 个模型。',
   providerModelCount: '{count} 个模型',

@@ -262,10 +262,17 @@ export const en = {
   providerApiPathPlaceholder: '/v1/chat/completions',
   providerApiKey: 'API Key',
   providerApiKeyPlaceholder: 'Paste the key',
+  providerApiKeyOptionalPlaceholder: 'Optional (server does not require a key)',
   providerApiKeyRequired: 'No API key yet.',
+  providerApiKeyNotRequired: 'No API key',
+  providerAuthRequired: 'This server requires an API key',
+  providerAuthRequiredHint:
+    'Local or LAN inference servers often skip key checks. Uncheck to allow a blank key; no authentication header is sent when it is blank.',
   providerGuideTitle: 'One step before you can chat',
   providerGuideDescription:
     'Add an API key for “{name}”, or add your own provider. You can switch models from the composer afterwards.',
+  providerGuideLocalHint:
+    'Using a local or LAN server? Add or edit a custom provider and uncheck “This server requires an API key”.',
   providerGuideAction: 'Add API key',
   providerModelsFetched: 'Fetched {count} models.',
   providerModelCount: '{count} models',

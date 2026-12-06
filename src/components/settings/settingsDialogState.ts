@@ -1,5 +1,10 @@
 import { create } from 'zustand'
-import { defaultModelRef, resolveModel } from '../../services/providers/select.js'
+import {
+  defaultModelRef,
+  isProviderReady,
+  resolveModel,
+} from '../../services/providers/select.js'
+import type { ModelRef } from '../../services/providers/types.js'
 
 /** 设置弹窗的分组：通用设置 / 模型服务 / 模型参数 / 数据管理 / 桌面端 */
 export type SettingsSection = 'general' | 'providers' | 'model' | 'data' | 'desktop'
@@ -15,10 +20,13 @@ export const openSettings = (section: SettingsSection) =>
 
 export const closeSettings = () => useSettingsDialog.setState({ open: false })
 
-/** 默认模型或其提供商不可用（没有密钥）时打开「模型服务」，返回是否可以开始对话 */
-export const ensureChatReady = () => {
-  const resolved = resolveModel(defaultModelRef())
-  if (resolved?.provider.apiKey) {
+/**
+ * 检查即将使用的模型是否可用；需要密钥但尚未填写时打开「模型服务」。
+ * 传入 ref 以检查实际选中的模型，避免用全局默认模型放行另一个缺密钥的提供商。
+ */
+export const ensureChatReady = (ref?: ModelRef | null): boolean => {
+  const resolved = resolveModel(ref ?? defaultModelRef())
+  if (isProviderReady(resolved?.provider)) {
     return true
   }
   openSettings('providers')

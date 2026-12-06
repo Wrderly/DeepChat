@@ -26,6 +26,11 @@ export type ModelProvider = {
   /** 例如 /anthropic/v1/messages、/v1/chat/completions */
   apiPath: string
   apiKey: string
+  /**
+   * 服务端是否校验 API Key。默认 true；本地或内网推理服务可设为 false，
+   * 此时允许留空并省略认证头。内置 DeepSeek 始终为 true。
+   */
+  authRequired: boolean
   preset: ProviderPreset
   models: ProviderModel[]
   defaultModelId: string | null
