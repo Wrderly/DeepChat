@@ -1,7 +1,7 @@
 # 开发工作流
 
-> 更新时间：2026-11-30  
-> 适用版本：0.4.2  
+> 更新时间：2026-12-06  
+> 适用版本：0.4.3  
 > 配套文档：[桌面版交接文档](handover.md)、[桌面端实现方案](desktop.md)
 
 这份文档是日常开发的“怎么做”：环境、命令、调试、打包、发布和常见故障。架构和模块职责见 [handover.md](handover.md)。
@@ -289,7 +289,7 @@ pnpm desktop:dist
 - `release/DeepChat-<version>-win-x64-setup.exe.blockmap`
 - `release/latest.yml`
 
-当前 0.4.2 安装包约 117 MB，portable 约 117 MB，属于可接受范围。
+当前 0.4.3 安装包约 117 MB，portable 约 117 MB，属于可接受范围。
 
 `package-desktop.mjs` 会在打包期间隐藏 `package.json.dependencies`，结束后恢复。打包失败后务必检查：
 
@@ -304,7 +304,7 @@ git diff -- package.json
 安装到隔离目录（不会污染系统安装）：
 
 ```powershell
-$p = Start-Process -FilePath "release\DeepChat-0.4.2-win-x64-setup.exe" `
+$p = Start-Process -FilePath "release\DeepChat-0.4.3-win-x64-setup.exe" `
   -ArgumentList "/S", "/D=D:\Project\DeepSeekChat\DeepSeekChat\.cache\installed-deepchat" `
   -PassThru -Wait
 $p.ExitCode
@@ -315,7 +315,7 @@ $p.ExitCode
 便携版：
 
 ```powershell
-.\release\DeepChat-0.4.2-win-x64-portable.exe
+.\release\DeepChat-0.4.3-win-x64-portable.exe
 ```
 
 验证点：版本、托盘、设置、导出、关窗落盘。便携版数据在 exe 同级 `data/`，删除该目录等于清空本地数据。
@@ -325,7 +325,7 @@ $p.ExitCode
 需要两个版本：
 
 1. 安装旧版（例如 0.4.0）到隔离目录。
-2. 发布新版（例如 0.4.2），确认 GitHub `latest.yml` 指向新版。
+2. 发布新版（例如 0.4.3），确认 GitHub `latest.yml` 指向新版。
 3. 启动旧版，等待自动检查或点“检查更新”。
 4. 确认下载、`update-downloaded`、安装向导、重启后版本变化。
 
@@ -361,8 +361,8 @@ git add <files>
 git commit -m "feat(desktop): ..."
 git push origin main
 
-git tag -a v0.4.2 -m "DeepChat 0.4.2"
-git push origin v0.4.2
+git tag -a v0.4.3 -m "DeepChat 0.4.3"
+git push origin v0.4.3
 ```
 
 当前仓库直接在 `main` 提交；多人协作时建议用 feature branch + PR，但仍要保持 tag 从已通过的 `main` 打出。

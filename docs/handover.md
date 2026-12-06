@@ -1,7 +1,7 @@
 # DeepChat 桌面版交接文档
 
-> 更新时间：2026-11-30  
-> 适用版本：0.4.2  
+> 更新时间：2026-12-06  
+> 适用版本：0.4.3  
 > 读者：接手维护、发布和排障的人  
 > 设计长文：[desktop.md](desktop.md)。本文只保留接手所需的结论、边界和操作入口；具体实现细节以代码和设计长文为准。
 
@@ -13,10 +13,10 @@ DeepChat 是一个**本地优先**的聊天客户端：会话和附件保存在�
 | --- | --- | --- |
 | Web | `dist/`，由 rspack 构建 | 稳定，GitHub Pages 自动部署 |
 | Android | Capacitor 壳 `android/` | 稳定，构建可侧载 APK |
-| Windows 桌面 | Electron 壳 `desktop/` | v0.4.2 已发布，未签名，NSIS + portable |
+| Windows 桌面 | Electron 壳 `desktop/` | v0.4.3 已发布，未签名，NSIS + portable |
 | macOS / Linux 桌面 | electron-builder 配置已写 | 未构建、未验证、未发布 |
 
-当前版本为 **0.4.2**，Windows 安装包发布在 [GitHub Release](https://github.com/Wrderly/DeepChat/releases/tag/v0.4.2)。仓库是 public 的 `Wrderly/DeepChat`，fork 自 `deepseek-ai/chat-demo`。
+当前版本为 **0.4.3**，Windows 安装包发布在 [GitHub Release](https://github.com/Wrderly/DeepChat/releases/tag/v0.4.3)。仓库是 public 的 `Wrderly/DeepChat`，fork 自 `deepseek-ai/chat-demo`。
 
 ## 2. 当前完成度
 
@@ -28,6 +28,7 @@ DeepChat 是一个**本地优先**的聊天客户端：会话和附件保存在�
 - 原生保存对话框、分块写盘、关窗/退出前等待会话落盘。
 - 托盘、关闭到托盘、开机启动、全局快捷键、桌面设置分组、菜单命令。
 - 系统通知：回复完成/失败、点击通知定位会话、设置中可关闭。
+- 会话状态栏：生成速度、累计 Token、缓存命中率、上下文占用；输入区底部常驻，移动端预留高度。
 - 安装版自动更新：检查、下载、`update-downloaded`、`quitAndInstall()`。
 - 便携版：隐藏仅安装版设置，保留“检查新版本”（只打开 GitHub 下载页，不自动替换）。
 - Windows CI 打包、GitHub Release 上传、Pages/Android CI 回归修复。
@@ -254,8 +255,8 @@ pnpm desktop:dist   # NSIS + portable
 5. 打 annotated tag 并推送：
 
    ```sh
-   git tag -a v0.4.2 -m "DeepChat 0.4.2"
-   git push origin v0.4.2
+   git tag -a v0.4.3 -m "DeepChat 0.4.3"
+   git push origin v0.4.3
    ```
 
 6. 等 `desktop.yml` 成功；检查 Release 是否包含 setup、portable、blockmap、`latest.yml` 和 APK。

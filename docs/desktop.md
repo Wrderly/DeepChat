@@ -1,7 +1,7 @@
 # 桌面端实现方案（Electron）
 
-> 当前版本：0.4.2（桌面版；0.4.0 为桌面首发，0.3.0 为相册选择器）  
-> 现状基线：0.4.2 为当前版本；0.4.1 已发布；设计起点为 0.2.0 / main `1c61e73`，`pnpm dev` 端口 8090，产物 `dist/`  
+> 当前版本：0.4.3（桌面版；0.4.0 为桌面首发，0.3.0 为相册选择器）  
+> 现状基线：0.4.3 为当前版本；0.4.2 已发布；设计起点为 0.2.0 / main `1c61e73`，`pnpm dev` 端口 8090，产物 `dist/`  
 > 配套文档：接手说明 [handover.md](handover.md)、日常工作流 [development.md](development.md)
 > 参考：Electron 安全清单、`protocol.handle` / `net.request` 文档、electron-builder 与 electron-updater
 
@@ -1358,8 +1358,8 @@ Windows 首发产出两个资产：
 
 | 资产 | 形态 | 数据位置 | 自动更新 | 适用 |
 | --- | --- | --- | --- | --- |
-| `DeepChat-0.4.2-win-x64-setup.exe` | NSIS 安装包 | `%APPDATA%\DeepChat` | 支持 | 默认给群友 |
-| `DeepChat-0.4.2-win-x64-portable.exe` | 单文件便携版 | `<exe目录>\data` | 不支持，手动覆盖 exe | U 盘、免安装、整包迁移 |
+| `DeepChat-0.4.3-win-x64-setup.exe` | NSIS 安装包 | `%APPDATA%\DeepChat` | 支持 | 默认给群友 |
+| `DeepChat-0.4.3-win-x64-portable.exe` | 单文件便携版 | `<exe目录>\data` | 不支持，手动覆盖 exe | U 盘、免安装、整包迁移 |
 
 **NSIS 安装后**（per-user，默认路径；用户可在安装时改目录）：
 
@@ -1551,6 +1551,7 @@ portable 版是例外：`PORTABLE_EXECUTABLE_DIR` 存在时，`userData` 是 `<e
 - **v0.4.0 已发布**：[Release](https://github.com/Wrderly/DeepChat/releases/tag/v0.4.0) 已上传 `DeepChat-0.4.0-win-x64-setup.exe`、`-portable.exe`、`.blockmap`、`latest.yml` 与 `deepchat-v0.4.0.apk`；tag 触发的 Windows run `46293882796`、Android run `46293882781` 均成功；后续 0.4.1 已用于自动更新实测。
 - **v0.4.1 已发布**：[Release](https://github.com/Wrderly/DeepChat/releases/tag/v0.4.1) 新增系统通知（回复完成/失败、点击定位会话、设置可关闭），修正便携版设置能力与检查新版本，并修复打包失败时 `package.json` 未恢复的问题。Windows run `46299498012` 成功；0.4.0→0.4.1 自动更新已实测下载、安装向导和重启后版本升级。当前测试环境 `Notification.isSupported()` 为 false，真实系统 toast 仍需在普通 Windows 桌面上确认。启动最小化、日志目录、主进程菜单/托盘 i18n 放入 P4。
 - **v0.4.2 修复安装版图标**：`afterPack`（`scripts/after-pack.cjs`）用 `build/rcedit.exe` 给 `DeepChat.exe` 写入 `build/icon.ico` 与版本资源；`signAndEditExecutable` 保持 false，不再触发 winCodeSign。本机 `desktop:dist` 产出的 setup/portable/解包 exe 图标均为蓝底气泡，版本资源为 0.4.2。
+- **v0.4.3 新增会话状态栏**：输入区底部常驻显示生成速度、累计 Token、缓存命中率与上下文占用；移除「内容由 AI 生成，请仔细甄别」提示；修正 OpenAI 兼容接口缓存字段的用量口径，内置 DeepSeek 模型按 1M 上下文窗口计算占用。
 
 > 测试环境说明：从 DSH 的 workspace-write 沙箱终端启动 Electron 时，子进程继承受限令牌，系统保存对话框会拒绝写 `C:\Users\PC\Downloads`（管理员 pwsh 不受此限制）。这是沙箱行为，不是应用缺陷；正常从 Explorer 启动或保存到工作区目录即可。
 
@@ -1648,4 +1649,4 @@ portable 版是例外：`PORTABLE_EXECUTABLE_DIR` 存在时，`userData` 是 `<e
 | 响应合批 | 16 ms 或 64 KB |
 | 退出 flush 超时 | 3 s |
 | 日志轮转 | 2 MB × 3 |
-| 应用目标版本 | 0.4.2 |
+| 应用目标版本 | 0.4.3 |
