@@ -6,6 +6,9 @@ export const DEEPSEEK_PROVIDER_ID = 'deepseek'
 
 export const PROVIDERS_STORAGE_KEY = 'deepchat:providers'
 
+/** 自定义提供商未填写上下文窗口时的默认值；内置 DeepSeek 模型固定为 1M */
+export const DEFAULT_CONTEXT_WINDOW = 1_000_000
+
 /** 新增提供商时按协议给出的默认地址 */
 export const PROTOCOL_DEFAULTS: Record<ApiProtocol, { baseUrl: string; apiPath: string }> = {
   anthropic: { baseUrl: 'https://api.anthropic.com', apiPath: '/v1/messages' },
@@ -17,11 +20,13 @@ const DEEPSEEK_MODELS: ProviderModel[] = [
     id: 'deepseek-flash',
     name: 'DeepSeek Flash',
     capabilities: ['thinking', 'vision', 'document', 'prefill'],
+    contextWindow: DEFAULT_CONTEXT_WINDOW,
   },
   {
     id: 'deepseek-v4-pro',
     name: 'DeepSeek V4 Pro',
     capabilities: ['thinking', 'document', 'prefill'],
+    contextWindow: DEFAULT_CONTEXT_WINDOW,
   },
 ]
 

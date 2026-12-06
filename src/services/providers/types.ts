@@ -15,6 +15,8 @@ export type ProviderModel = {
   /** 选择器里显示的名字 */
   name: string
   capabilities: ModelCapability[]
+  /** 单轮上下文窗口（Token）；缺省按 DEFAULT_CONTEXT_WINDOW 计算占用百分比 */
+  contextWindow?: number
 }
 
 export type ModelProvider = {

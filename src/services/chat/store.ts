@@ -50,6 +50,7 @@ import {
   type InlineFile,
   type InlineFiles,
 } from './reply.js'
+import { finishStream, noteDelta, noteUsage, startStream } from './streamMetrics.js'
 import {
   toSessionSummary,
   type AssistantMessage,
@@ -1383,6 +1384,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
     titleRequests.add(controller)
   }
   set((state) => ({ streaming: { ...state.streaming, [sessionId]: controller } }))
+  startStream(sessionId)
   let reply = initial
   let frame = 0
   const flush = () => {
@@ -1466,6 +1468,20 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             titleRequests.delete(controller)
           }
           reply = applyEvent(reply, event, Date.now(), blockIndexes)
+          if (event.type === 'message_start') {
+            noteUsage(sessionId, event.message.usage)
+          } else if (event.type === 'message_delta') {
+            noteUsage(sessionId, event.usage)
+          } else if (event.type === 'content_block_delta') {
+            noteDelta(
+              sessionId,
+              event.delta.type === 'text_delta'
+                ? event.delta.text
+                : event.delta.type === 'thinking_delta'
+                  ? event.delta.thinking
+                  : ''
+            )
+          }
           if (document.visibilityState === 'hidden') {
             flush()
           } else {
@@ -1524,6 +1540,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
     titleRequests.delete(controller)
     streamFlushes.delete(sessionId)
     cancelAnimationFrame(frame)
+    finishStream(sessionId, reply.usage)
     updateReply(sessionId, reply)
     if (reply.status === 'done' || reply.status === 'error') {
       const title = getSession(sessionId)?.title?.trim() || translate('untitledChat')

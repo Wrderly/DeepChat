@@ -47,22 +47,11 @@
     justify-content: flex-end;
     max-width: none;
     margin: 0;
-    padding: 0 16px var(--safe-area-bottom);
+    padding: 0 16px calc(var(--safe-area-bottom) + var(--usage-bar-height));
   }
 
   .greeting {
     flex-shrink: 0;
     margin: auto 0;
-  }
-
-  .caveat {
-    flex-shrink: 0;
-    width: 100%;
-    padding: 6px 0;
-    font-size: 11px;
-    line-height: 16px;
-    text-align: center;
-    color: var(--dsw-alias-label-tertiary);
-    user-select: none;
   }
 }

@@ -18,12 +18,24 @@ const mapFinishReason = (reason: string | null | undefined): StopReason => {
   }
 }
 
-const toUsage = (usage: OpenAIChunk['usage']): MessageUsage => ({
-  input_tokens: usage?.prompt_tokens ?? 0,
-  cache_creation_input_tokens: 0,
-  cache_read_input_tokens: usage?.prompt_tokens_details?.cached_tokens ?? 0,
-  output_tokens: usage?.completion_tokens ?? 0,
-})
+const toUsage = (usage: OpenAIChunk['usage']): MessageUsage => {
+  const prompt = Math.max(0, usage?.prompt_tokens ?? 0)
+  // prompt_tokens 含缓存命中；按 MessageUsage 的口径拆成互不重叠的三项。
+  const cached = Math.min(
+    prompt,
+    Math.max(
+      0,
+      usage?.prompt_tokens_details?.cached_tokens ?? 0,
+      usage?.prompt_cache_hit_tokens ?? 0
+    )
+  )
+  return {
+    input_tokens: Math.max(0, usage?.prompt_cache_miss_tokens ?? prompt - cached),
+    cache_creation_input_tokens: 0,
+    cache_read_input_tokens: cached,
+    output_tokens: usage?.completion_tokens ?? 0,
+  }
+}
 
 /**
  * POST {baseUrl}{apiPath}（OpenAI Chat Completions 兼容），把 SSE 增量翻译成内部流式事件。

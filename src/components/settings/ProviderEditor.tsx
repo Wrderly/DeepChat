@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslate, type TranslationKey, type TranslationMessage } from '../../i18n/index.js'
 import { ApiError } from '../../services/api/client.js'
 import { fetchProviderModels } from '../../services/providers/api.js'
-import { PROTOCOL_DEFAULTS } from '../../services/providers/constants.js'
+import { DEFAULT_CONTEXT_WINDOW, PROTOCOL_DEFAULTS } from '../../services/providers/constants.js'
 import {
   addProvider,
   isBuiltinProvider,
@@ -133,7 +133,15 @@ export const ProviderEditor = ({
   const addModel = () =>
     setDraft((value) => ({
       ...value,
-      models: [...value.models, { id: '', name: '', capabilities: ['thinking'] }],
+      models: [
+        ...value.models,
+        {
+          id: '',
+          name: '',
+          capabilities: ['thinking'],
+          contextWindow: DEFAULT_CONTEXT_WINDOW,
+        },
+      ],
     }))
 
   const changeProtocol = (protocol: ApiProtocol) => {
@@ -172,6 +180,12 @@ export const ProviderEditor = ({
         id: model.id.trim(),
         name: model.name.trim() || model.id.trim(),
         capabilities: model.capabilities,
+        contextWindow:
+          typeof model.contextWindow === 'number' &&
+          Number.isFinite(model.contextWindow) &&
+          model.contextWindow > 0
+            ? Math.round(model.contextWindow)
+            : undefined,
       }))
       .filter((model) => model.id)
     if (models.length === 0) {
@@ -239,7 +253,12 @@ export const ProviderEditor = ({
         const models = [...value.models]
         for (const id of ids) {
           if (!models.some((model) => model.id === id)) {
-            models.push({ id, name: id, capabilities: [] })
+            models.push({
+              id,
+              name: id,
+              capabilities: [],
+              contextWindow: DEFAULT_CONTEXT_WINDOW,
+            })
           }
         }
         return {
@@ -390,6 +409,28 @@ export const ProviderEditor = ({
                   placeholder={t('providerModelName')}
                   onChange={(event) => updateModel(index, { name: event.target.value })}
                 />
+                <div className={styles.modelContext}>
+                  <span className={styles.modelContextLabel}>
+                    {t('providerModelContextWindow')}
+                  </span>
+                  <input
+                    className={clsx(styles.input, styles.modelContextInput)}
+                    type="number"
+                    min={1}
+                    step={1000}
+                    value={model.contextWindow === undefined ? '' : String(model.contextWindow)}
+                    placeholder={t('providerModelContextWindowPlaceholder')}
+                    onChange={(event) => {
+                      const value = Number(event.target.value)
+                      updateModel(index, {
+                        contextWindow:
+                          event.target.value.trim() && Number.isFinite(value) && value > 0
+                            ? Math.round(value)
+                            : undefined,
+                      })
+                    }}
+                  />
+                </div>
                 <div className={styles.capabilities}>
                   {CAPABILITIES.map((capability) => (
                     <label key={capability.value} className={styles.capability}>
@@ -411,6 +452,7 @@ export const ProviderEditor = ({
               </div>
             ))}
           </div>
+          <span className={styles.hint}>{t('providerModelContextWindowHint')}</span>
           <button type="button" className={styles.linkButton} onClick={addModel}>
             + {t('providerAddModel')}
           </button>

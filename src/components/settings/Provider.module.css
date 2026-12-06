@@ -264,7 +264,8 @@
 }
 
 /* 「添加模型」紧跟模型列表，按内容宽度左对齐，不铺满整行 */
-.models + .linkButton {
+.models + .linkButton,
+.models + .hint + .linkButton {
   align-self: flex-start;
 }
 
@@ -286,6 +287,26 @@
 .modelRowHead .input {
   flex: 1;
   min-width: 0;
+}
+
+.modelContext {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.modelContextLabel {
+  flex-shrink: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.modelContextInput {
+  flex: 0 0 auto;
+  width: 150px;
+  height: 34px;
 }
 
 .capabilities {

@@ -27,6 +27,9 @@ export type OpenAIChunk = {
     prompt_tokens?: number
     completion_tokens?: number
     prompt_tokens_details?: { cached_tokens?: number }
+    /** DeepSeek 原生字段：命中/未命中缓存的输入 */
+    prompt_cache_hit_tokens?: number
+    prompt_cache_miss_tokens?: number
   }
 }
 

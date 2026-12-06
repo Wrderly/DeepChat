@@ -1,5 +1,5 @@
 import type { Session } from '../chat/types.js'
-import { DEEPSEEK_PROVIDER_ID } from './constants.js'
+import { DEFAULT_CONTEXT_WINDOW, DEEPSEEK_PROVIDER_ID } from './constants.js'
 import { useProviders } from './store.js'
 import type { ModelCapability, ModelProvider, ModelRef, ProviderModel } from './types.js'
 
@@ -68,6 +68,14 @@ export const defaultModelRef = (): ModelRef | null => {
 /** 会话使用的模型：会话快照优先，失效时退回全局默认 */
 export const sessionModelRef = (session: Session | null | undefined): ModelRef | null =>
   resolveModel(session?.model) ? (session?.model ?? null) : defaultModelRef()
+
+/** 上下文窗口：模型上的有效配置优先，缺失或非法时退回 1M 默认值 */
+export const resolveContextWindow = (ref: ModelRef | null | undefined): number => {
+  const configured = resolveModel(ref)?.model.contextWindow
+  return typeof configured === 'number' && Number.isFinite(configured) && configured > 0
+    ? configured
+    : DEFAULT_CONTEXT_WINDOW
+}
 
 /** 语音（ASR/TTS）与搜索扩展只在内置 DeepSeek 提供商下可用 */
 export const deepSeekProvider = (): ModelProvider | null =>

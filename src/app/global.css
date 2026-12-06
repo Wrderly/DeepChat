@@ -1,6 +1,8 @@
 :root {
   --message-list-max-width: 840px;
   --message-list-padding-horizontal: 44px;
+  /* 状态栏盒高；欢迎页移动端用它预留同高底部空间，避免首句发送时输入框上跳 */
+  --usage-bar-height: 28px;
   /* 系统栏与刘海安全区：安卓壳会在运行时用窗口内边距覆盖这四个变量 */
   --safe-area-top: env(safe-area-inset-top, 0px);
   --safe-area-right: env(safe-area-inset-right, 0px);
