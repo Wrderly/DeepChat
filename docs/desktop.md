@@ -1022,7 +1022,7 @@ useEffect(() => {
 
 ### 7.7 其他小改动
 
-- `src/services/chat/latestReminder.ts` 的平台字段从硬编码 `'Web'` 改为 `isDesktop ? 'Desktop' : 'Web'`（要发给模型的上下文更准确；不影响解析）。
+- `src/services/chat/latestReminder.ts` 的平台字段改为注册式：默认 `'Web'`，桌面端在 `src/main.tsx` 里 `setReminderPlatform('App')`。这样上下文里的平台更准确，同时避免 `store.ts → latestReminder.ts → desktop.ts` 的循环依赖（与 `registerFlushHandler` 同一套路）。注意服务端只接受 `'App'` 与 `'Web'` 两个值，发 `'Desktop'` 会被 400 拒绝（`unknown platform 'Desktop'`，见 `scripts/probe-latest-reminder.mjs` 用例 11/12）。
 - `src/components/files/useFileView.ts` 不需要改：桌面放行 blob 新窗口与 `download` 属性。
 - `src/services/platform/backButton.ts` 不需要改：非 Capacitor 原生平台直接 no-op。
 - `src/app/App.tsx` 的 `isMobile` 断点 768 保留；桌面最小宽度 960，正常不会进入移动布局。

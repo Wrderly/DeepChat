@@ -199,6 +199,10 @@ export const zh = {
     '创建新会话时复制到会话的系统提示词；清空后新会话不发送系统提示词，已有会话不受影响。',
   settingsSystemPromptPlaceholder: '留空表示不发送系统提示词',
   settingsSystemPromptRestoreBuiltin: '还原内置提示词',
+  settingsLatestReminderTitle: '时间注入',
+  settingsLatestReminderDescription: '每次提问附带本机日期与星期',
+  settingsLatestReminderEnable: '附带日期',
+  settingsLatestReminderLocation: '附带地点',
   settingsApiOptionsDescription:
     '新对话默认使用的生成参数；在输入框底部的「会话设置」入口里可以按会话单独调整。',
   safetyCheckTitle: '安全审核',

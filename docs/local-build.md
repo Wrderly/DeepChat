@@ -313,4 +313,5 @@ DeepChat 无法关闭。
 - [handover.md](handover.md)：桌面版架构、模块职责、发布边界
 - [desktop.md](desktop.md)：桌面端实现方案
 - [model-providers.md](model-providers.md)：模型提供商、`authRequired` 与无 Key 服务
+- [deepseek-web-prompt.md](deepseek-web-prompt.md)：官方网页版提示词组织与 `latest_reminder` 时间注入
 - [README.md](../README.md)：用户安装与构建入口（英文）

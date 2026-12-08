@@ -14,7 +14,7 @@ export const BUILTIN_SYSTEM_PROMPT = '该助手为DeepSeek，由深度求索公�
 
 /**
  * 本机设置，存 localStorage：语言、主题、位置、朗读音色、深度思考与智能搜索开关、
- * 侧边栏收起状态、新对话默认使用的系统提示词、生成参数与安全审核级别。
+ * 侧边栏收起状态、新对话默认使用的系统提示词、生成参数、安全审核级别与时间注入开关。
  * API Key 归属各自的模型提供商，不在这里。
  */
 type Settings = {
@@ -30,6 +30,10 @@ type Settings = {
   safetyCheck: SafetyCheckLevel
   /** 新对话默认的系统提示词；会话可单独覆盖，空字符串表示不发送 */
   systemPrompt: string
+  /** 提问时附带日期与星期等元数据；关闭后新提问不再附带，历史中的快照照常回传 */
+  latestReminder: boolean
+  /** 元数据是否包含设置里选定的地点 */
+  latestReminderLocation: boolean
 }
 
 const KEYS = {
@@ -43,6 +47,8 @@ const KEYS = {
   apiOptions: 'deepchat:api-options',
   safetyCheck: 'deepchat:safety-check',
   systemPrompt: 'deepchat:system-prompt',
+  latestReminder: 'deepchat:latest-reminder',
+  latestReminderLocation: 'deepchat:latest-reminder-location',
 } as const
 
 const read = (key: string) => {
@@ -109,6 +115,12 @@ const initialSafetyCheck = (): SafetyCheckLevel =>
 /** 未保存过时使用内置提示词；保存为空字符串时保持空，表示不发送系统提示词 */
 const initialSystemPrompt = (): string => read(KEYS.systemPrompt) ?? BUILTIN_SYSTEM_PROMPT
 
+/** 未保存过时保持原有行为：附带日期与地点 */
+const initialLatestReminder = (): boolean => read(KEYS.latestReminder) !== 'false'
+
+const initialLatestReminderLocation = (): boolean =>
+  read(KEYS.latestReminderLocation) !== 'false'
+
 export const useSettings = create<Settings>(() => ({
   locale: initialLocale(),
   location: initialLocation(),
@@ -120,6 +132,8 @@ export const useSettings = create<Settings>(() => ({
   apiOptions: parseApiOptions(read(KEYS.apiOptions)),
   safetyCheck: initialSafetyCheck(),
   systemPrompt: initialSystemPrompt(),
+  latestReminder: initialLatestReminder(),
+  latestReminderLocation: initialLatestReminderLocation(),
 }))
 
 export const setLocale = (locale: Locale) => {
@@ -181,4 +195,16 @@ export const setSystemPrompt = (systemPrompt: string) => {
 export const resetSystemPrompt = () => {
   write(KEYS.systemPrompt, null)
   useSettings.setState({ systemPrompt: BUILTIN_SYSTEM_PROMPT })
+}
+
+/** 新提问是否附带日期等元数据；已保存的快照不受影响 */
+export const setLatestReminder = (latestReminder: boolean) => {
+  write(KEYS.latestReminder, String(latestReminder))
+  useSettings.setState({ latestReminder })
+}
+
+/** 元数据是否包含地点；仅在新提问附带元数据时生效 */
+export const setLatestReminderLocation = (latestReminderLocation: boolean) => {
+  write(KEYS.latestReminderLocation, String(latestReminderLocation))
+  useSettings.setState({ latestReminderLocation })
 }

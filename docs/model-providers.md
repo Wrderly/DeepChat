@@ -313,6 +313,11 @@ const headers = {
 const messages = preset === 'deepseek' ? request.messages : foldReminderIntoUser(request)
 ```
 
+提醒的生成在 `src/services/chat/store.ts` 的请求前一刻，按设置里的两个开关决定（`src/services/settings.ts`）：
+
+- `latestReminder`：关掉后新回答不再生成本轮快照（`AssistantMessage.latestReminder` 为空），**历史里已存的快照照常回传**，因此关闭不会让前缀缓存失效一次；`prepared.prefix.latestReminder` 的续写/重生成路径保持原快照不变。
+- `latestReminderLocation`：只影响地点字段，关闭时第三段留空（`2026-12-08,星期二,,Web,中文`），服务端接受空地点，字段数必须保持 5 个。
+
 ### 6.4 OpenAI 适配器（新增）
 
 `POST {baseUrl}{apiPath}`，`Accept: text/event-stream`，`Authorization: Bearer {key}`。

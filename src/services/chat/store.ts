@@ -1499,9 +1499,13 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           : request
         preparing = false
         // 附件就绪后获取本轮信息；续写沿用原回答快照，重新生成的快照独立保存。
+        // 时间注入关闭时新回答不带快照，历史里已有的快照仍随上下文回传。
+        const { latestReminder: reminderEnabled, latestReminderLocation } = useSettings.getState()
         const latestReminder = prepared.prefix
           ? prepared.prefix.latestReminder
-          : createLatestReminder(useSettings.getState())
+          : reminderEnabled
+            ? createLatestReminder(useSettings.getState(), { withLocation: latestReminderLocation })
+            : undefined
         reply = { ...reply, latestReminder }
         updateReply(sessionId, reply)
         persist(sessionId)

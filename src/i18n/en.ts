@@ -210,6 +210,10 @@ export const en = {
     'Copied into each new chat. Clear it to send no system prompt; existing chats are unchanged.',
   settingsSystemPromptPlaceholder: 'Leave empty to send no system prompt',
   settingsSystemPromptRestoreBuiltin: 'Restore built-in',
+  settingsLatestReminderTitle: 'Date context',
+  settingsLatestReminderDescription: "sends today's date and weekday with each question",
+  settingsLatestReminderEnable: 'Date',
+  settingsLatestReminderLocation: 'Location',
   settingsApiOptionsDescription:
     'Defaults for new chats. Adjust them per chat from the Chat settings entry below the message box.',
   safetyCheckTitle: 'Safety check',

@@ -31,6 +31,8 @@ import {
   isChineseBrowser,
   resetSystemPrompt,
   setApiOptions,
+  setLatestReminder,
+  setLatestReminderLocation,
   setLocale,
   setLocation,
   setSafetyCheck,
@@ -193,6 +195,8 @@ const ModelSetting = () => {
   const systemPrompt = useSettings((state) => state.systemPrompt)
   const apiOptions = useSettings((state) => state.apiOptions)
   const safetyCheck = useSettings((state) => state.safetyCheck)
+  const latestReminder = useSettings((state) => state.latestReminder)
+  const latestReminderLocation = useSettings((state) => state.latestReminderLocation)
   return (
     <div className={apiStyles.group}>
       <div className={apiStyles.groupHead}>
@@ -215,6 +219,28 @@ const ModelSetting = () => {
           aria-label={t('settingsSystemPromptTitle')}
           onChange={(event) => setSystemPrompt(event.target.value)}
         />
+      </div>
+      <div className={styles.switchGroup}>
+        <div className={styles.switchGroupHead}>
+          {t('settingsLatestReminderTitle')} · {t('settingsLatestReminderDescription')}
+        </div>
+        <div className={styles.switchRow}>
+          <span className={styles.switchLabel}>{t('settingsLatestReminderEnable')}</span>
+          <Toggle
+            checked={latestReminder}
+            label={t('settingsLatestReminderEnable')}
+            onChange={setLatestReminder}
+          />
+        </div>
+        <div className={styles.switchRow}>
+          <span className={styles.switchLabel}>{t('settingsLatestReminderLocation')}</span>
+          <Toggle
+            checked={latestReminderLocation}
+            label={t('settingsLatestReminderLocation')}
+            disabled={!latestReminder}
+            onChange={setLatestReminderLocation}
+          />
+        </div>
       </div>
       <div className={apiStyles.groupHead}>
         <div className={apiStyles.groupTitle}>{t('settingDialogAsideModelOptionLabel')}</div>

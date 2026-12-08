@@ -92,6 +92,33 @@
   gap: 8px;
 }
 
+/* 「时间注入」这类一组小开关：一行灰色说明 + 紧凑的开关行，不用 .cell 的分割线 */
+.switchGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.switchGroupHead {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.switchRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 34px;
+}
+
+.switchLabel {
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 22px;
+}
+
 .text {
   display: flex;
   flex: 1 0 0;
