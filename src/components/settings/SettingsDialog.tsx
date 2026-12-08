@@ -220,27 +220,31 @@ const ModelSetting = () => {
           onChange={(event) => setSystemPrompt(event.target.value)}
         />
       </div>
-      <div className={styles.switchGroup}>
-        <div className={styles.switchGroupHead}>
-          {t('settingsLatestReminderTitle')} · {t('settingsLatestReminderDescription')}
-        </div>
-        <div className={styles.switchRow}>
-          <span className={styles.switchLabel}>{t('settingsLatestReminderEnable')}</span>
-          <Toggle
-            checked={latestReminder}
-            label={t('settingsLatestReminderEnable')}
-            onChange={setLatestReminder}
-          />
-        </div>
-        <div className={styles.switchRow}>
-          <span className={styles.switchLabel}>{t('settingsLatestReminderLocation')}</span>
-          <Toggle
-            checked={latestReminderLocation}
-            label={t('settingsLatestReminderLocation')}
-            disabled={!latestReminder}
-            onChange={setLatestReminderLocation}
-          />
-        </div>
+      <div className={apiStyles.groupHead}>
+        <div className={apiStyles.groupTitle}>{t('settingsLatestReminderTitle')}</div>
+        <p className={apiStyles.groupDescription}>{t('settingsLatestReminderDescription')}</p>
+      </div>
+      <div className={styles.chipRow}>
+        <button
+          type="button"
+          aria-pressed={latestReminder}
+          className={clsx(styles.chip, latestReminder && styles.chipActive)}
+          onClick={() => setLatestReminder(!latestReminder)}
+        >
+          {t('settingsLatestReminderEnable')}
+        </button>
+        <button
+          type="button"
+          aria-pressed={latestReminderLocation}
+          className={clsx(
+            styles.chip,
+            latestReminderLocation && latestReminder && styles.chipActive,
+          )}
+          disabled={!latestReminder}
+          onClick={() => setLatestReminderLocation(!latestReminderLocation)}
+        >
+          {t('settingsLatestReminderLocation')}
+        </button>
       </div>
       <div className={apiStyles.groupHead}>
         <div className={apiStyles.groupTitle}>{t('settingDialogAsideModelOptionLabel')}</div>

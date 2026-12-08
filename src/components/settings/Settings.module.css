@@ -92,31 +92,41 @@
   gap: 8px;
 }
 
-/* 「时间注入」这类一组小开关：一行灰色说明 + 紧凑的开关行，不用 .cell 的分割线 */
-.switchGroup {
+/* 「时间注入」这类一组小开关：复用分组的标题/说明层级，开关本身做成可多选的 chip，避免占两行 */
+.chipRow {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
-.switchGroupHead {
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.switchRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 34px;
-}
-
-.switchLabel {
+.chip {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 9px;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  line-height: 28px;
   color: var(--dsw-alias-label-primary);
-  font-size: 14px;
-  line-height: 22px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--ds-transition-duration) var(--ds-ease-in-out);
+
+  &:hover:not(:disabled) {
+    background-color: var(--dsw-alias-interactive-bg-hover);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+.chipActive {
+  border-color: transparent;
+  background-color: var(--dsw-alias-button-ghost-active-fill);
+  color: var(--dsw-alias-brand-text);
 }
 
 .text {
