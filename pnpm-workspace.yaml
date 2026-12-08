@@ -1,4 +1,5 @@
 allowBuilds:
   electron: true
   esbuild: true
+  electron-winstaller: true
 blockExoticSubdeps: false

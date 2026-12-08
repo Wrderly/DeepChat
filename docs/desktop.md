@@ -1051,7 +1051,7 @@ pnpm 默认拦截 postinstall，需要显式允许 Electron 的下载脚本与 e
 
 ```json
 "pnpm": {
-  "onlyBuiltDependencies": ["electron", "esbuild"]
+  "onlyBuiltDependencies": ["electron", "esbuild", "electron-winstaller"]
 }
 ```
 
@@ -1059,7 +1059,10 @@ pnpm 默认拦截 postinstall，需要显式允许 Electron 的下载脚本与 e
 allowBuilds:
   electron: true
   esbuild: true
+  electron-winstaller: true
 ```
+
+`electron-winstaller` 是 `electron-builder` 打 NSIS 安装包时用到的传递依赖，它的安装脚本要选 7-Zip 的架构；漏掉它会让 `pnpm install` 直接以 `ERR_PNPM_IGNORED_BUILDS` 退出。
 
 国内网络可设 `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/` 与 `ELECTRON_BUILDER_BINARIES_MIRROR`；不写进仓库默认值。
 

@@ -61,6 +61,7 @@ pnpm install --frozen-lockfile --node-linker=hoisted
 | `thread '<unknown>' ... overflowed its stack` | pnpm 12 在 Windows 安装大量包时栈溢出 | 改用 pnpm 10.15.0 |
 | `ENOENT ... rename 'release\win-unpacked\electron.exe' -> 'DeepChat.exe'`，且 `node_modules/electron/dist` 为空 | pnpm 12 不读 `package.json` 的 `pnpm.onlyBuiltDependencies`，安装时跳过了 Electron 的 postinstall | `node node_modules/electron/install.js`（可先设 `ELECTRON_CACHE` 用本地缓存）后重新 `pnpm desktop:pack` |
 | `ERR_PNPM_PACKAGE_MANAGER_REMOVE_MODULES_DIR` | 旧 `node_modules/.pnpm` 被占用或 ACL 异常 | 关闭占用进程；把 `node_modules` 改名备份后重装，不要直接删到一半 |
+| 双击 `start.bat` 报「依赖安装失败」 | pnpm 12 不读 `package.json` 的 `pnpm.onlyBuiltDependencies`，只认 `pnpm-workspace.yaml` 的 `allowBuilds`；清单更新后会先跑 `pnpm install`，未放行的构建脚本（如 `electron-winstaller`）让安装以 `ERR_PNPM_IGNORED_BUILDS` 退出 | 在 `pnpm-workspace.yaml` 的 `allowBuilds` 里加对应包（仓库现为 electron / esbuild / electron-winstaller）。`start.ps1` 现在只警告、不阻断启动，依赖缺失时才真正退出 |
 | `Module not found` 大量出现 | `node_modules` 被不完整安装破坏 | 用 pnpm 10 + hoisted 重装；参考 `node_modules.broken/` 的处理方式 |
 | Electron 启动即崩 | 缺少 Electron 二进制，或 `%APPDATA%` 不可写 | 执行 `node node_modules/electron/install.js`；开发态设置 `DEEPCHAT_USER_DATA_DIR` |
 | `spawn EPERM` | 受限终端/沙箱禁止子进程管道 | 在普通终端运行；DSH 下用 `danger-full-access`，不要改产品代码 |

@@ -97,7 +97,7 @@ $installedMarker = Join-Path $PSScriptRoot 'node_modules\.modules.yaml'
 $needInstall = -not (Test-Path -LiteralPath $installedMarker)
 if (-not $needInstall) {
   $installedAt = (Get-Item -LiteralPath $installedMarker).LastWriteTimeUtc
-  foreach ($name in 'package.json', 'pnpm-lock.yaml') {
+  foreach ($name in 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml') {
     $file = Join-Path $PSScriptRoot $name
     if ((Test-Path -LiteralPath $file) -and (Get-Item -LiteralPath $file).LastWriteTimeUtc -gt $installedAt) {
       $needInstall = $true
@@ -106,14 +106,28 @@ if (-not $needInstall) {
 }
 
 if ($needInstall) {
-  Write-Host '    首次运行或依赖已更新，正在安装（可能需要几分钟）...'
+  Write-Host '    依赖清单有更新，正在安装（可能需要几分钟）...'
+  $installError = $null
   try {
     & pnpm install
   } catch {
-    Stop-WithError "依赖安装失败：$($_.Exception.Message)"
+    $installError = $_.Exception.Message
   }
   if ($LASTEXITCODE -ne 0) {
-    Stop-WithError '依赖安装失败：请检查网络或代理设置，然后重新运行。'
+    # 已经装好的依赖通常仍可用：安装失败只提示，不阻断启动（否则脚本改动、pnpm 版本升级
+    # 都会让一键启动直接失败）。首次运行（没有 node_modules）才真正退出。
+    if (Test-Path -LiteralPath $installedMarker) {
+      Write-Host '    [警告] 依赖安装失败，继续使用现有 node_modules 启动。' -ForegroundColor Yellow
+      if ($installError) {
+        Write-Host "    $installError" -ForegroundColor Yellow
+      }
+      Write-Host '    若启动后报模块缺失，请手动执行 pnpm install 查看原因。' -ForegroundColor Yellow
+    } else {
+      Stop-WithError '依赖安装失败：请检查网络或代理设置，然后重新运行。'
+    }
+  } else {
+    # 安装成功后刷新标记时间，避免清单时间戳一直比标记新、每次启动都白跑一遍安装
+    (Get-Item -LiteralPath $installedMarker).LastWriteTime = Get-Date
   }
 } else {
   Write-Host '    依赖已安装'
