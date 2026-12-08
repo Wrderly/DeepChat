@@ -1,7 +1,7 @@
 # 桌面端实现方案（Electron）
 
-> 当前版本：0.4.4（桌面版；0.4.0 为桌面首发，0.3.0 为相册选择器）  
-> 现状基线：0.4.4 为当前版本；0.4.2、0.4.3 已发布；设计起点为 0.2.0 / main `1c61e73`，`pnpm dev` 端口 8090，产物 `dist/`  
+> 当前版本：0.4.5（桌面版；0.4.0 为桌面首发，0.3.0 为相册选择器）  
+> 现状基线：0.4.5 为当前版本；0.4.2、0.4.3、0.4.4 已发布；设计起点为 0.2.0 / main `1c61e73`，`pnpm dev` 端口 8090，产物 `dist/`  
 > 配套文档：接手说明 [handover.md](handover.md)、日常工作流 [development.md](development.md)
 > 参考：Electron 安全清单、`protocol.handle` / `net.request` 文档、electron-builder 与 electron-updater
 
@@ -1361,8 +1361,8 @@ Windows 首发产出两个资产：
 
 | 资产 | 形态 | 数据位置 | 自动更新 | 适用 |
 | --- | --- | --- | --- | --- |
-| `DeepChat-0.4.4-win-x64-setup.exe` | NSIS 安装包 | `%APPDATA%\DeepChat` | 支持 | 默认给群友 |
-| `DeepChat-0.4.4-win-x64-portable.exe` | 单文件便携版 | `<exe目录>\data` | 不支持，手动覆盖 exe | U 盘、免安装、整包迁移 |
+| `DeepChat-0.4.5-win-x64-setup.exe` | NSIS 安装包 | `%APPDATA%\DeepChat` | 支持 | 默认给群友 |
+| `DeepChat-0.4.5-win-x64-portable.exe` | 单文件便携版 | `<exe目录>\data` | 不支持，手动覆盖 exe | U 盘、免安装、整包迁移 |
 
 **NSIS 安装后**（per-user，默认路径；用户可在安装时改目录）：
 
@@ -1556,6 +1556,8 @@ portable 版是例外：`PORTABLE_EXECUTABLE_DIR` 存在时，`userData` 是 `<e
 - **v0.4.2 修复安装版图标**：`afterPack`（`scripts/after-pack.cjs`）用 `build/rcedit.exe` 给 `DeepChat.exe` 写入 `build/icon.ico` 与版本资源；`signAndEditExecutable` 保持 false，不再触发 winCodeSign。本机 `desktop:dist` 产出的 setup/portable/解包 exe 图标均为蓝底气泡，版本资源为 0.4.2。
 - **v0.4.3 新增会话状态栏**：输入区底部常驻显示生成速度、累计 Token、缓存命中率与上下文占用；移除「内容由 AI 生成，请仔细甄别」提示；修正 OpenAI 兼容接口缓存字段的用量口径，内置 DeepSeek 模型按 1M 上下文窗口计算占用。
 - **v0.4.4 补齐自定义提供商能力**：模型可自行调用 `web_search` / `read_url`（客户端工具循环，最多 4 轮、4 路并发、搜索失败重试）；自定义 Anthropic 支持 PDF 内联（需 `document`）；新增「标准 Anthropic / DeepSeek 兼容」模式；`tools` / `vision` 能力门控与旧配置一次性迁移；模型列表拉取兼容 `api.deepseek.com` 根路径且零模型可拉取；多轮 usage 累计；`latest_reminder` 并入用户消息以稳定 system 前缀；归档带 `client_tool`，导入后可还原并回放客户端工具调用。仍未签名。
+
+- **v0.4.5 时间注入可配置**：设置 → 模型参数 → 时间注入，可分别关闭「附带日期」与「附带地点」（默认全开）；关闭只影响新提问，历史轮里已附带的 `latest_reminder` 仍随上下文发送，前缀缓存不受影响；平台名改为按端注册（桌面 `App`、网页 `Web`）。顺带修复 `start.bat`：依赖安装失败时不再中断启动，改用现有 `node_modules` 继续。仍未签名。
 
 > 测试环境说明：从 DSH 的 workspace-write 沙箱终端启动 Electron 时，子进程继承受限令牌，系统保存对话框会拒绝写 `C:\Users\PC\Downloads`（管理员 pwsh 不受此限制）。这是沙箱行为，不是应用缺陷；正常从 Explorer 启动或保存到工作区目录即可。
 

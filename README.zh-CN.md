@@ -27,7 +27,7 @@ pnpm build
 
 ### 桌面端
 
-Windows 安装包（NSIS + 便携版）已发布到 [v0.4.4 Release](https://github.com/Wrderly/DeepChat/releases/tag/v0.4.4)。安装包未签名，首次启动可能触发 SmartScreen 提示。安装版会检查 GitHub Release 更新；便携版只提供“检查新版本”入口，不会自动替换自身。
+Windows 安装包（NSIS + 便携版）已发布到 [v0.4.5 Release](https://github.com/Wrderly/DeepChat/releases/tag/v0.4.5)。安装包未签名，首次启动可能触发 SmartScreen 提示。安装版会检查 GitHub Release 更新；便携版只提供“检查新版本”入口，不会自动替换自身。
 
 Electron 外壳位于 `desktop/`。当前会打开窗口、记住窗口尺寸，用 `app://deepchat/` 提供生产页面，并由主进程网络桥转发模型 API 请求，因此流式回复、`AbortSignal` 和附件上传都不受 CORS 影响。导出使用系统保存对话框并分块写盘，关窗会等待会话数据落盘；打包版会检查 GitHub Release 自动更新。设计方案见 [docs/desktop.md](docs/desktop.md)，接手说明与日常工作流见 [docs/handover.md](docs/handover.md) 和 [docs/development.md](docs/development.md)。
 
