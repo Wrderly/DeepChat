@@ -23,6 +23,7 @@ import {
   isProviderReady,
   modelSupports,
   resolveModel,
+  searchMode,
   sessionModelRef,
   toModelRef,
 } from '../providers/select.js'
@@ -336,9 +337,7 @@ const createReply = (
     model: resolved ? toModelRef(resolved.provider, resolved.model) : requested,
     thinking: Boolean(thinking && (!resolved || modelSupports(resolved.model, 'thinking'))),
     search: Boolean(
-      search &&
-        (isDeepSeekProvider(resolved?.provider) ||
-          (isSearchConfigured() && modelSupports(resolved?.model, 'tools')))
+      search && searchMode(resolved?.provider, resolved?.model, isSearchConfigured()) !== 'none'
     ),
     options: session?.options ?? apiOptions,
     safetyCheck: session?.safetyCheck ?? safetyCheck,
@@ -1482,10 +1481,8 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
     const { provider, model } = resolved
     // 自定义提供商在开启搜索且配置了 DeepSeek Key 时，用客户端工具循环替代服务端搜索。
     let toolsEnabled =
-      !preset &&
+      searchMode(provider, model, isSearchConfigured()) === 'client' &&
       Boolean(initial.search) &&
-      isSearchConfigured() &&
-      modelSupports(model, 'tools') &&
       !request.prefix
     let toolFallback = false
     for (let attempt = 0; ; attempt += 1) {

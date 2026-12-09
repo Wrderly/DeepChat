@@ -23,6 +23,20 @@ export const modelSupports = (
 export const isDeepSeekProvider = (provider: ModelProvider | null | undefined): boolean =>
   provider?.preset === 'deepseek' || provider?.id === DEEPSEEK_PROVIDER_ID
 
+/** 搜索能力的来源：预设走服务端工具；自定义提供商在已配置 Key 且模型声明 tools 时走客户端工具 */
+export type SearchMode = 'server' | 'client' | 'none'
+
+export const searchMode = (
+  provider: ModelProvider | null | undefined,
+  model: ProviderModel | null | undefined,
+  configured: boolean
+): SearchMode => {
+  if (isDeepSeekProvider(provider)) {
+    return 'server'
+  }
+  return configured && modelSupports(model, 'tools') ? 'client' : 'none'
+}
+
 /** 提供商是否可以直接发请求：不校验密钥的本地服务，或已经填写了密钥 */
 export const isProviderReady = (provider: ModelProvider | null | undefined): boolean =>
   provider ? !provider.authRequired || Boolean(provider.apiKey) : false

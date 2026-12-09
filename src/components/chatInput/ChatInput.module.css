@@ -367,6 +367,16 @@
     cursor: not-allowed;
   }
 
+  /* 搜索开关用 aria-disabled 保留点击，以便说明不可用原因 */
+  &[aria-disabled='true']:not(.selected) {
+    opacity: 0.4;
+    cursor: not-allowed;
+
+    &:hover {
+      background-color: transparent;
+    }
+  }
+
   &.selected {
     background-color: var(--dsw-alias-button-ghost-active-fill);
     color: var(--dsw-alias-brand-text);

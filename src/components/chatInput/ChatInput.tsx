@@ -48,6 +48,7 @@ import {
   isDeepSeekProvider,
   modelSupports,
   resolveModel,
+  searchMode,
   sessionModelRef,
 } from '../../services/providers/select.js'
 import { useProviders } from '../../services/providers/store.js'
@@ -99,7 +100,9 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const active = resolveModel(activeRef)
   const preset = isDeepSeekProvider(active?.provider)
   const supportsThinking = modelSupports(active?.model, 'thinking')
-  const supportsTools = modelSupports(active?.model, 'tools')
+  // 预设走服务端搜索，自定义提供商仅在已配置 Key 且声明 tools 时可用
+  const searchSource = searchMode(active?.provider, active?.model, isSearchConfigured())
+  const searchSupported = searchSource !== 'none'
   const supportsVision = preset || modelSupports(active?.model, 'vision')
   // 文档：预设走 Files API；自定义提供商只有 Anthropic 协议能内联 PDF，且模型需声明 document 能力
   const supportsDocuments =
@@ -399,19 +402,24 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               content={
                 preset
                   ? t('deactivatedSearchTooltip')
-                  : supportsTools
+                  : searchSource === 'client'
                     ? t('clientSearchTooltip')
                     : t('toolsUnsupportedTooltip')
               }
             >
               <button
                 type="button"
-                className={clsx(styles.toggle, search && supportsTools && styles.selected)}
+                className={clsx(styles.toggle, search && searchSupported && styles.selected)}
                 aria-label={t('search')}
-                aria-pressed={search && supportsTools}
-                aria-disabled={!preset && !supportsTools}
-                disabled={!preset && !supportsTools}
-                onClick={() => setSearch(!search)}
+                aria-pressed={search && searchSupported}
+                aria-disabled={!searchSupported}
+                onClick={() => {
+                  if (!searchSupported) {
+                    showToast(t('toolsUnsupportedTooltip'))
+                    return
+                  }
+                  setSearch(!search)
+                }}
               >
                 <IconGlobeLanguageOutline14 />
                 <span className={styles.toggleLabel}>{t('search')}</span>
